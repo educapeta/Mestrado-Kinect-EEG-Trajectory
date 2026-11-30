@@ -122,6 +122,9 @@ def main():
     ap.add_argument("--backbone", default="resnet")
     ap.add_argument("--backbone-type", default="18")
     ap.add_argument("--freeze-backbone", action="store_true")
+    ap.add_argument("--max-steps", type=int, default=0,
+                    help="0 = epoch completo; N = para no N-esimo passo "
+                         "(para smoke/piloto rapido)")
     ap.add_argument("--smoke", action="store_true")
     args = ap.parse_args()
 
@@ -172,6 +175,7 @@ def main():
                             lr=args.lr, weight_decay=args.weight_decay)
     best = {"epoch": -1, "val_mpjpe_mm": float("inf"), "state": None}
     hist = []
+    passos = 0
     model.train()
     for epoch in range(1, args.epochs + 1):
         losses = []
@@ -185,15 +189,22 @@ def main():
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
             losses.append(parts)
+            passos += 1
+            if args.max_steps and passos >= args.max_steps:
+                print(f"[fit] --max-steps={args.max_steps} atingido", flush=True)
+                break
         val_mpjpe = evaluate(model, val_loader, device, loaded.torch)
-        row = {"epoch": epoch, "loss": float(np.mean([x["heatmap"] for x in losses])),
+        row = {"epoch": epoch, "passos": int(passos),
+               "loss": float(np.mean([x["heatmap"] for x in losses])),
                "val_mpjpe_mm": val_mpjpe}
         hist.append(row)
-        print(f"ep {epoch:03d} loss_hm={row['loss']:.4f} "
+        print(f"ep {epoch:03d} passos={passos} loss_hm={row['loss']:.4f} "
               f"val_mpjpe_mm={val_mpjpe:.2f}", flush=True)
         if val_mpjpe < best["val_mpjpe_mm"]:
             best = {"epoch": epoch, "val_mpjpe_mm": val_mpjpe,
                     "state": {k: v.detach().cpu() for k, v in model.state_dict().items()}}
+        if args.max_steps and passos >= args.max_steps:
+            break
     if best["state"] is not None:
         torch.save({"state_dict": best["state"], "val_mpjpe_mm": best["val_mpjpe_mm"],
                     "epoch": best["epoch"], "weights": "scratch_or_finetune"},
