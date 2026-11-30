@@ -440,14 +440,15 @@ def main() -> int:
                 casadas, nao_casadas = _casa_maos(dets[indices[0]],
                                                   dets[indices[1]])
             # Se as auxiliares discordam do lado (ou o casamento deu unknown),
-            # o operador informa a mao pretendida. Com uma deteccao por vista,
-            # o par geometrico e' valido e so' o rotulo estava errado.
+            # o operador informa a mao pretendida. NAO renomear TODOS os pares:
+            # com duas deteccoes por vista isso gerava dois pares "right" no
+            # mesmo frame (um deles ~35 cm deslocado) e contaminava a mediana.
             if args.lado_mao != "auto":
-                if (not casadas and len(dets[indices[0]]) == 1
-                        and len(dets[indices[1]]) == 1):
-                    casadas = [("unknown", dets[indices[0]][0],
-                                dets[indices[1]][0])]
-                casadas = [(args.lado_mao, d0, d1) for _, d0, d1 in casadas]
+                desejados = [p for p in casadas if p[0] == args.lado_mao]
+                if not desejados and len(casadas) == 1:
+                    desejados = [(args.lado_mao, casadas[0][1],
+                                  casadas[0][2])]
+                casadas = desejados[:1]
             if args.protocolo_0p5m and time.time() - diag_last > 1.0:
                 diag_last = time.time()
                 a0 = [(getattr(d, "side", "?"), round(float(getattr(d, "score", 0.0)), 2))
