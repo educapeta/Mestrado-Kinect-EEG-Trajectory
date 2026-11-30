@@ -1,0 +1,72 @@
+seed: 42
+
+paths:
+  bci2b: data/raw/Datasets/BCICIV_2b_gdf
+  own: outputs/eeg/piloto_me_mi_s01
+  out: outputs/eeg/ciacnet_out
+  folds_piloto: docs/validation/folds_piloto_groupkf.json
+
+preprocessing:
+  fs: 128
+  l_freq: 8.0
+  h_freq: 32.0
+  window_sec: 2.0
+  step_sec: 0.5
+  bci2b_cue_offset_sec: 1.0
+
+model:
+  # CIACNet architecture per Liao et al. 2025 (Table 1)
+  n_channels: 3
+  n_times: 256
+  n_classes: 2
+
+  # CV1 branch
+  F1: 16
+  KC1: 32
+  D: 2
+  F2: 32
+
+  # CV2 branch
+  F3: 32
+  KC3: 64
+  F4: 64
+
+  # Common CV params
+  pool_size: 8
+  dropout: 0.3
+
+  # IAT block (Improved CBAM)
+  iat_reduction: 8
+
+  # TC block
+  tc_channels: 32
+  tc_kernel: 4
+  tc_blocks: 2
+  tc_dropout: 0.3
+
+pretrain:
+  # LOSO on BCIC IV-2b: train 8 subjects, test 1
+  epochs: 1000
+  patience: 300
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  noise_sigma: 0.0  # Paper uses no augmentation (full spectrum, no artifact removal)
+  channel_dropout: 0.0
+
+finetune:
+  # Fine-tuning on pilot with GroupKFold (canonical folds)
+  epochs: 200
+  patience: 50
+  folds: 5
+  inner_val_fraction: 0.2
+  batch_size: 8
+  # Strategy A: freeze backbone (encoder), train classifier only
+  strategy_a_lr: 0.001
+  strategy_a_weight_decay: 0.001
+  # Strategy B: unfreeze more layers (if justified by n=120 trials)
+  strategy_b_lr: 0.0001
+  strategy_b_weight_decay: 0.0001
+
+evaluation:
+  bootstrap: 2000  # 2000 resamples at trial level per protocol
