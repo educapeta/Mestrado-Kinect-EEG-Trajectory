@@ -626,6 +626,12 @@ ANCORA_MAO_TIMEOUT_S = 1.0
 #: -- e, ao descartar, a medida cai no depth do Kinect (MESMO quadro) em vez de
 #: publicar um 3D errado como se fosse medido.
 TRI_MAX_ERRO_PX = 40.0
+#: Erro maximo (px) para aceitar o par aux0<->aux1 como fonte PRIMARIA.
+#: O par e' preferido quando as duas webcams veem a mao: na validacao de
+#: deslocamento de 0,5 m ele teve trajetoria/rigidez melhores que o depth do
+#: Kinect (CV robusto 2,2% vs 12,1%). Se o erro passar disso, cai para a
+#: triangulacao Kinect+auxiliar e depois para depth/esqueleto.
+TRI_PAIR_MAX_ERRO_PX = 20.0
 
 
 def lado_publicado(lado_cue, lado_detector):
@@ -1168,6 +1174,7 @@ class TrackingThread(threading.Thread):
         self.fusion = None                  # gt.PositionFusion (zeragem)
         self._arm_prev = {}      # posicao/tempo do punho por lado (velocidade)
         self._triangulated = None
+        self._pair_logged = False
         self.cv2 = None
         self.gt = None
         # Hook opcional: callable(display, state) chamado a cada frame antes do
@@ -1721,6 +1728,37 @@ class TrackingThread(threading.Thread):
         best_err = float("inf")
         best_aux = None
         best_hands = []
+
+        # 1) FONTE PRIMARIA: par das duas auxiliares (sem depender do RGB/depth
+        # do Kinect). So' entra quando as duas veem a mao e a reprojecao fica
+        # abaixo do gate; caso contrario o caminho antigo Kinect+auxiliar
+        # continua valendo.
+        pares_aux = {int(i): maos[0]
+                     for i, maos in (aux_hands_all or {}).items() if maos}
+        if len(pares_aux) >= 2:
+            pontos_par, info_par = self.gt.triangulate_aux_pairs(
+                self.alignment, pares_aux)
+            if (pontos_par is not None and info_par
+                    and float(info_par.get("erro_mediano_px", float("inf")))
+                    <= TRI_PAIR_MAX_ERRO_PX):
+                self._triangulated = pontos_par
+                self.alignment.last_triangulated_3d = pontos_par
+                self.alignment.last_triangulated_3d_time = time.monotonic()
+                index_a, index_b = info_par["indices"]
+                ponto = pontos_par[HAND_TRACK_LANDMARK]
+                if not np.isfinite(ponto).all():
+                    ponto = pontos_par[0]
+                if np.isfinite(ponto).all():
+                    nomes = f"{int(index_a)}+{int(index_b)}"
+                    if not getattr(self, "_pair_logged", False):
+                        print(f"[groundtruth] par aux {nomes} "
+                              f"(reproj {info_par['erro_mediano_px']:.1f} px)",
+                              flush=True)
+                        self._pair_logged = True
+                    return (ponto.astype(float), f"triangulado_aux_pair_{nomes}",
+                            int(index_a),
+                            [pares_aux[int(index_a)], pares_aux[int(index_b)]])
+
         if landmarks is not None and len(landmarks) == 21:
             kin_px = [(lm.x * self.tracker.color_width,
                        lm.y * self.tracker.color_height) for lm in landmarks]

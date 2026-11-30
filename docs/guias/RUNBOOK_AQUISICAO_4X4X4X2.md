@@ -86,8 +86,13 @@ Durante:
 - na pausa pós-ME aparece **PAUSA** (não animação, por padrão);
 - na MI aparece **AGORA IMAGINE** e toca o bipe;
 - a janela de tracking/Kinect deve mostrar a mão e os landmarks;
+- a primeira linha `[groundtruth] par aux 0+1 (reproj ...)` confirma que o par
+  aux0/aux1 virou a fonte primária;
 - o CSV de movimento deve conter `KT_x_m`, `KT_y_m`, `KT_z_m`,
   `KT_hand`, `KT_src`, `KT_onset`;
+- `KT_src=1` = triangulado (par ou Kinect+aux); `KT_src=2` = depth do Kinect;
+- se `KT_src=2` dominar na ME, as auxiliares não estão sendo aceitas: checar
+  enquadramento/luz/calibração antes de continuar;
 - os marcadores 778/779/780/781/782/783 e 811–814 devem aparecer no JSON.
 
 ## 5. Depois da sessão
