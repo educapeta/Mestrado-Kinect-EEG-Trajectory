@@ -70,7 +70,9 @@ $env:PYTHONPATH="C:\mestradopy;C:\mestradopy\src\mestradopy;C:\mestradopy\src\me
 ```
 
 Não usar `--sem-kinect` nem `--sem-janela-tracking`: o ground truth depende do
-Kinect + aux0/aux1.
+Kinect + aux0/aux1. O gate **ATHENA** sobe por padrão; se o modelo de Pose não
+carregar, o tracking continua com o pareamento geométrico antigo. Para desligar
+de propósito em um teste, use `--sem-athena`.
 
 Durante:
 

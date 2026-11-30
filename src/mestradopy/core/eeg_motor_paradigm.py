@@ -616,6 +616,10 @@ ARM_ACTIVE_SPEED_MPS = 0.05
 #: maos no quadro (~40-60 cm ~ 320-480 px). E' o que impede a troca de mao NO
 #: MEIO da trial quando o rotulo do MediaPipe oscila entre quadros.
 ANCORA_MAO_RAIO_PX = 200.0
+#: Gate ATHENA no tracking ao vivo: rejeita uma deteccao auxiliar cujo punho
+#: esteja a mais de N px dos punhos do Pose. Conservador para nao derrubar
+#: a mao real; se filtrar tudo, o chamador mantem a deteccao original.
+ATHENA_GATE_PX = 80.0
 #: Tempo maximo (s) SEM deteccao para a ancora ainda valer. Passado isso a
 #: proxima deteccao e' outra cena: a selecao volta a ser pelo rotulo do cue.
 ANCORA_MAO_TIMEOUT_S = 1.0
@@ -1139,7 +1143,7 @@ class TrackingThread(threading.Thread):
 
     def __init__(self, state, imu, with_kinect=True, use_ik=True,
                  aux_indices=(0, 1), use_zeroing=True, marker_queue=None,
-                 use_onset=True, show_window=True):
+                 use_onset=True, show_window=True, use_athena=True):
         super().__init__(daemon=True)
         self.state = state
         self.imu = imu
@@ -1148,6 +1152,13 @@ class TrackingThread(threading.Thread):
         self.use_ik = use_ik
         self.aux_indices = tuple(int(index) for index in aux_indices)
         self.use_zeroing = bool(use_zeroing)
+        self.use_athena = bool(use_athena)
+        self.pose_detectors = {}
+        self._pose_cache = {}
+        self._pose_every = 3
+        self._pose_frame = 0
+        self._athena_rejected = 0
+        self._athena_logged = False
         #: Mostrar a janela do video do Kinect (HighGUI/Win32). False = o
         #: processamento continua igual (publica KT_*/ARM_*/PALM_*, grava o
         #: clipe do priming) mas NENHUMA janela do OpenCV e' criada. Motivo
@@ -1378,6 +1389,24 @@ class TrackingThread(threading.Thread):
             print("[tracking] nenhuma webcam auxiliar: rodando com o Kinect "
                   "apenas (triangulacao stereo desligada, KT_* vem do "
                   "depth/esqueleto)", flush=True)
+        if self.use_athena and self.auxiliaries:
+            try:
+                from vision.lateralidade_pose import PoseLandmarkerWrapper
+                modelo_pose = gt.ensure_pose_model()
+                for index in self.aux_indices:
+                    if self.auxiliaries.get(int(index)) is None:
+                        continue
+                    self.pose_detectors[int(index)] = PoseLandmarkerWrapper(
+                        model_path=modelo_pose, num_poses=1,
+                        gpu=False, verbose=False)
+                if self.pose_detectors:
+                    print("[athena] gate de lateralidade ativo no tracking "
+                          f"({len(self.pose_detectors)} camera(s); "
+                          f"gate {ATHENA_GATE_PX:g} px)", flush=True)
+            except Exception as exc:            # noqa: BLE001
+                print(f"[athena] desativado no tracking: "
+                      f"{type(exc).__name__}: {exc}", flush=True)
+                self.pose_detectors = {}
         if self.show_window:
             cv2.namedWindow(self.WINDOW_NAME, cv2.WINDOW_NORMAL)
             cv2.resizeWindow(self.WINDOW_NAME, 960, 540)
@@ -1559,6 +1588,7 @@ class TrackingThread(threading.Thread):
                     and self.alignment._hand_depth_ema_initialized:
                 self.alignment.reset_hand_depth_ema()
 
+            self._athena_gate_aux(aux_frames, aux_hands_all)
             wrist3d, source, aux_used, aux_hands = self._resolve_wrist3d(
                 palm_position, landmarks, aux_hands_all, lado_trial)
             joints_all = self.tracker.arm_joints_all()
@@ -1712,6 +1742,74 @@ class TrackingThread(threading.Thread):
             time.sleep(0.005)
 
     # ------------------------------------------------------------- resolva 3D
+    def _athena_gate_aux(self, aux_frames, aux_hands_all):
+        """Filtra deteccoes auxiliares com os punhos do Pose (gate ATHENA).
+
+        Roda o Pose a cada 3 frames (custo controlado). Se o gate rejeitar
+        TODAS as deteccoes de uma vista, mantem a deteccao original para nao
+        perder a mão por falso negativo. Nunca levanta excecao no loop.
+        """
+        if not self.pose_detectors or not aux_frames:
+            return
+        self._pose_frame += 1
+        if self._pose_frame % max(1, int(self._pose_every)) == 0:
+            agora_ms = int(time.monotonic() * 1000)
+            for idx, detector in self.pose_detectors.items():
+                frame = aux_frames.get(int(idx))
+                if frame is None:
+                    continue
+                try:
+                    pose = detector.detect(frame, agora_ms)
+                    if pose is not None:
+                        self._pose_cache[int(idx)] = pose
+                except Exception:              # noqa: BLE001 - tracking nunca para
+                    continue
+        if not self._pose_cache:
+            return
+        rejeitadas = 0
+        for idx, hands in list(aux_hands_all.items()):
+            if not hands:
+                continue
+            pose = self._pose_cache.get(int(idx))
+            frame = aux_frames.get(int(idx))
+            if pose is None or frame is None:
+                continue
+            try:
+                h, w = frame.shape[:2]
+                pts = np.asarray(pose.landmarks_px, np.float64)
+                vis = (np.asarray(pose.visibility)
+                       if pose.visibility is not None else np.ones(len(pts)))
+                punhos = []
+                for lm_idx in (15, 16):
+                    if lm_idx < len(pts) and vis[lm_idx] > 0.5:
+                        punhos.append((float(pts[lm_idx][0]),
+                                       float(pts[lm_idx][1])))
+                if not punhos:
+                    continue
+                filtradas = []
+                for hand in hands:
+                    try:
+                        raiz = hand[0]
+                        rx, ry = float(raiz.x) * w, float(raiz.y) * h
+                    except Exception:
+                        filtradas.append(hand)
+                        continue
+                    dist = min(float(np.hypot(rx - px, ry - py))
+                               for px, py in punhos)
+                    if dist <= ATHENA_GATE_PX:
+                        filtradas.append(hand)
+                    else:
+                        rejeitadas += 1
+                if filtradas:
+                    aux_hands_all[int(idx)] = filtradas
+            except Exception:                  # noqa: BLE001
+                continue
+        self._athena_rejected += rejeitadas
+        if rejeitadas and not self._athena_logged:
+            self._athena_logged = True
+            print(f"[athena] gate rejeitou {rejeitadas} deteccao(oes) "
+                  "auxiliar(es) fora dos punhos do Pose", flush=True)
+
     def _resolve_wrist3d(self, palm_position, landmarks, aux_hands_all,
                          prefer_side=None):
         """Cadeia de fallback com varias webcams: escolhe a melhor para stereo.
@@ -5752,6 +5850,12 @@ def _build_session_meta(args, trials, source, csv_name, events_name,
         "fs_eeg_hz": args.fs,
         "fs_movimento_hz": args.mov_hz,
         "movimento_no_csv_de_eeg": bool(MOTION_IN_EEG_CSV),
+        "tracking_athena": not bool(getattr(args, "sem_athena", False)),
+        "groundtruth_multicam": {
+            "fonte_primaria": "par aux0/aux1 triangulado",
+            "fallback": ["Kinect+auxiliar", "depth/esqueleto do Kinect"],
+            "gate_lateralidade_pose": not bool(getattr(args, "sem_athena", False)),
+        },
         "classes": [{"objeto": obj, "mao": mao,
                      "condicao": f"{obj}_{mao}",
                      "codigo": CODE_CONDITION[(obj, mao)]}
@@ -6088,6 +6192,11 @@ def parse_args():
     parser.add_argument("--tela-cheia", action="store_true")
     parser.add_argument("--sem-kinect", action="store_true",
                         help="Roda sem Kinect (apenas ESP32; KT_* = NaN)")
+    parser.add_argument("--sem-athena", action="store_true",
+                        help=("Desliga o gate ATHENA de lateralidade no "
+                              "tracking ao vivo (Kinect + auxiliares). "
+                              "O ground truth cai no pareamento geometrico "
+                              "antigo; use apenas para comparar/diagnosticar"))
     parser.add_argument("--sem-janela-tracking", action="store_true",
                         help=("NAO abre a janela de video do Kinect (OpenCV). "
                               "A medicao e a gravacao continuam identicas; "
@@ -6735,7 +6844,8 @@ def main():
                               use_zeroing=not args.sem_zeroing,
                               marker_queue=marker_queue,
                               use_onset=not args.sem_onset,
-                              show_window=not args.sem_janela_tracking)
+                              show_window=not args.sem_janela_tracking,
+                              use_athena=not args.sem_athena)
 
     # ------------------------------------------------- controle da sessao
     # Cancelamento de emergencia (ESC/Ctrl+C/botao): as listas sao preenchidas
