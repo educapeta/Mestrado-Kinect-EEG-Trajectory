@@ -77,6 +77,33 @@ $env:PYTHONPATH="C:\mestradopy;C:\mestradopy\src\mestradopy;C:\mestradopy\src\me
 deixa a pausa **indeterminada**: a tela espera o **ESPAÇO** para iniciar o
 próximo bloco, sem contagem.
 
+## 3.1. Reprocessar o groundtruth depois
+
+A pasta de vídeos já sai no formato lido pelo processador offline:
+
+```powershell
+.\.venv\Scripts\python.exe src\mestradopy\tools\handmvnet_video_process.py `
+  --session "outputs\eeg\<pasta_do_csv>_videos" `
+  --mode pair `
+  --out "outputs\visao\processado_<sessao>"
+```
+
+Para usar o Kinect como terceira vista, acrescente:
+
+```powershell
+--mode three `
+--kinect-video "outputs\eeg\<pasta_do_csv>_videos\kinect_rgb.mp4" `
+--kinect-timestamps "outputs\eeg\<pasta_do_csv>_videos\timestamps_kinect_rgb.csv"
+```
+
+## 3.2. Duração
+
+Com `--pausa-bloco-sec 0`, as pausas entre blocos duram o que o participante
+precisar (até apertar **ESPAÇO**). O tempo ativo fica em torno de **30 min**
+(trials + baseline + prática); com preparação, instruções e questionário, a
+visita inteira fica em **45–55 min** (mais se o participante usar pausas
+longas).
+
 Não usar `--sem-kinect` nem `--sem-janela-tracking`: o ground truth depende do
 Kinect + aux0/aux1. O gate **ATHENA** sobe por padrão; se o modelo de Pose não
 carregar, o tracking continua com o pareamento geométrico antigo. Para desligar

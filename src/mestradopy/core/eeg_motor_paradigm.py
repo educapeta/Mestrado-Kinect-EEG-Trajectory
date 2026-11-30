@@ -1150,6 +1150,7 @@ class VideoRecorder:
         self.paths: dict[str, Path] = {}
         self.frames: dict[str, int] = {}
         self.stamps: dict[str, list[float]] = {}
+        self.wall_stamps: dict[str, list[float]] = {}
         self.sizes: dict[str, tuple[int, int]] = {}
         self.enabled = True
         self.erro = ""
@@ -1182,6 +1183,7 @@ class VideoRecorder:
                     self.paths[view] = caminho
                     self.frames[view] = 0
                     self.stamps[view] = []
+                    self.wall_stamps[view] = []
                     self.sizes[view] = (int(largura), int(altura))
                     print(f"[video] gravando {view}: {caminho} "
                           f"{largura}x{altura} @ {self.fps:g} fps "
@@ -1212,6 +1214,7 @@ class VideoRecorder:
             writer.write(np.ascontiguousarray(arr))
             self.frames[view] += 1
             self.stamps[view].append(float(timestamp))
+            self.wall_stamps[view].append(float(time.time()))
         except Exception as exc:              # noqa: BLE001
             self.desativa(f"erro ao gravar {view}: {type(exc).__name__}: {exc}")
 
@@ -1231,31 +1234,73 @@ class VideoRecorder:
         if not self.stamps:
             return
         meta = {
+            "schema_version": 1,
+            "session_name": self.dir.name,
             "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "fps": self.fps,
             "views": {},
+            "cameras": [],
+            # Os frames auxiliares ja sao gravados TRANSFORMADOS/ESPELHADOS
+            # como no tracking. O campo `mirror=True` e' a convencao do
+            # `handmvnet_video_process` para dizer que NAO precisa espelhar
+            # de novo (ele usa `not mirror` quando o modo e' auto).
             "aux_mirrored": True,
-            "nota": ("frames auxiliares ja transformados/espelhados como no "
-                     "tracking; usar a calibracao do projeto"),
+            "mirror": True,
+            "nota": ("videos brutos do eeg_motor_paradigm; frames auxiliares "
+                     "ja transformados/espelhados como no tracking. "
+                     "Processar com handmvnet_video_process --mode pair ou "
+                     "three, usando as calibracoes do projeto"),
         }
+        aux_indices = []
         for view, stamps in self.stamps.items():
             caminho = self.paths.get(view)
             csv_path = self.dir / f"timestamps_{view}.csv"
             try:
+                walls = self.wall_stamps.get(view) or stamps
                 with open(csv_path, "w", newline="", encoding="utf-8") as f:
                     w = csv.writer(f)
-                    w.writerow(["frame", "t_mono_s"])
+                    w.writerow(["frame", "wall_s", "wall_iso",
+                                "monotonic_s", "perf_s", "pos_msec",
+                                "brightness", "flash", "manual_sync"])
                     for i, t in enumerate(stamps):
-                        w.writerow([i, f"{t:.6f}"])
-                meta["views"][view] = {
+                        wall = float(walls[i]) if i < len(walls) else 0.0
+                        # monotonic/perf repetidos de proposito: o leitor do
+                        # processador offline exige as colunas.
+                        w.writerow([i, f"{wall:.6f}", "", f"{t:.6f}",
+                                    f"{t:.6f}", "0.000", "", 0, 0])
+                entrada = {
                     "file": caminho.name if caminho else None,
                     "timestamps": csv_path.name,
                     "frames": len(stamps),
                     "fps_nominal": self.fps,
                     "size": list(self.sizes.get(view, (0, 0))),
                 }
+                meta["views"][view] = entrada
+                if view.startswith("aux"):
+                    try:
+                        idx = int(view[3:])
+                    except ValueError:
+                        idx = None
+                    if idx is not None:
+                        aux_indices.append(idx)
+                        meta["cameras"].append({
+                            "index": idx,
+                            "name": view,
+                            "video": entrada["file"],
+                            "timestamps": entrada["timestamps"],
+                            "fps": self.fps,
+                            "resolution": entrada["size"],
+                        })
             except Exception as exc:          # noqa: BLE001
                 print(f"[video] AVISO: timestamps {view}: {exc}", flush=True)
+        if aux_indices:
+            meta["aux_indices"] = sorted(aux_indices)
+        if "kinect_rgb" in self.paths:
+            meta["kinect"] = {
+                "video": self.paths["kinect_rgb"].name,
+                "timestamps": "timestamps_kinect_rgb.csv",
+                "size": list(self.sizes.get("kinect_rgb", (0, 0))),
+            }
         try:
             (self.dir / "meta.json").write_text(
                 json.dumps(meta, ensure_ascii=False, indent=2),
