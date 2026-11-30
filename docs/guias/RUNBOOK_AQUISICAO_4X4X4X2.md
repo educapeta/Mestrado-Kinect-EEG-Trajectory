@@ -60,14 +60,22 @@ Se o preflight falhar, **não iniciar a sessão**.
 
 ```powershell
 cd C:\mestradopy
-$env:PYTHONPATH="C:\mestradopy;C:\mestradopy\src\mestradopy;C:\mestradopy\src\mestradopy\core;C:\mestradopy\src\mestradopy\tools;C:\mestradopy\src\mestradopy\eeg"
+$env:PYTHONPATH="C:\mestradopy;C:\mestradopy\src\mestradopy;C:\mestradopy\src\mestradopy\core;C:\mestradopy\src\mestradopy\tools;C:\mestradopy\src\mestradopy\eeg;C:\mestradopy\src\mestradopy\vision"
+
 .\.venv\Scripts\python.exe src\mestradopy\core\eeg_motor_paradigm.py `
   --source gnautilus `
   --sessao 1 `
   --participante S01 `
   --aux-cameras 0,1 `
-  --pausa-bloco-sec 240
+  --gravar-videos `
+  --video-fps 10 `
+  --pausa-bloco-sec 0
 ```
+
+`--gravar-videos` salva `kinect_rgb.mp4`, `aux0.mp4`, `aux1.mp4` e
+`timestamps_*.csv` em uma pasta ao lado do CSV de EEG. `--pausa-bloco-sec 0`
+deixa a pausa **indeterminada**: a tela espera o **ESPAÇO** para iniciar o
+próximo bloco, sem contagem.
 
 Não usar `--sem-kinect` nem `--sem-janela-tracking`: o ground truth depende do
 Kinect + aux0/aux1. O gate **ATHENA** sobe por padrão; se o modelo de Pose não

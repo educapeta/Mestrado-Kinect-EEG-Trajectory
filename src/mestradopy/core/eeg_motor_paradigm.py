@@ -128,16 +128,19 @@ Teste rapido sem hardware (1 bloco, 2 trials; a sessao vai no nome/JSON):
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import os
 import queue
 import random
+import shutil
 import signal
 import sys
 import threading
 import time
 from collections import deque
+from pathlib import Path
 
 import numpy as np
 import gpype as gp
@@ -222,9 +225,9 @@ ANIM_FPS = 30.0                   # repintura da animacao esquematica
 
 BLOCKS = 4                        # blocos por sessao
 TRIALS_PER_BLOCK = 25             # trials por bloco (100 trials/sessao)
-BLOCK_PAUSE_SEC = 240.0           # pausa entre blocos (3-5 min: 180-300 s)
-BLOCK_PAUSE_MIN_SEC = 180.0       # limite inferior documentado (3 min)
-BLOCK_PAUSE_MAX_SEC = 300.0       # limite superior documentado (5 min)
+BLOCK_PAUSE_SEC = 0.0             # 0 = pausa INDETERMINADA: ESPACO inicia o bloco
+BLOCK_PAUSE_MIN_SEC = 180.0       # limite inferior documentado quando >0 (3 min)
+BLOCK_PAUSE_MAX_SEC = 300.0       # limite superior documentado quando >0 (5 min)
 #: Pausa entre blocos (relato de 21/10/2026): a contagem e' so' o tempo de
 #: DESCANSO do participante. Ao zerar -- ou quando o ESPACO a encurta -- a tela
 #: PARA em "PRESSIONE ESPACO PARA CONTINUAR" e o proximo bloco so' comeca com um
@@ -1128,6 +1131,141 @@ def separa_trajetoria(pontos, max_passo_m=TRAJ_MAX_PASSO_M,
     return trechos
 
 
+class VideoRecorder:
+    """Grava Kinect RGB + aux0/aux1 em MP4, com timestamps por frame.
+
+    O objetivo e' ter os frames brutos para reprocessar o groundtruth depois
+    (multicam/ATHENA/HandMvNet), sem rodar o processamento pesado durante a
+    aquisicao. Falhas de codec/disco desativam a gravacao e NAO derrubam o
+    tracking. A gravacao e' opcional (`--gravar-videos`).
+    """
+
+    def __init__(self, directory: str | Path, fps: float = 10.0,
+                 max_free_gb: float = 2.0):
+        self.dir = Path(directory)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.fps = max(1.0, float(fps))
+        self.max_free_gb = float(max_free_gb)
+        self.writers: dict[str, object] = {}
+        self.paths: dict[str, Path] = {}
+        self.frames: dict[str, int] = {}
+        self.stamps: dict[str, list[float]] = {}
+        self.sizes: dict[str, tuple[int, int]] = {}
+        self.enabled = True
+        self.erro = ""
+
+    def _livre_gb(self) -> float:
+        try:
+            return shutil.disk_usage(self.dir).free / 1024**3
+        except OSError:
+            return 0.0
+
+    def _abre(self, view: str, frame) -> bool:
+        import cv2
+        if not self.enabled:
+            return False
+        if self._livre_gb() < self.max_free_gb:
+            self.desativa(f"disco livre < {self.max_free_gb:g} GB")
+            return False
+        altura, largura = frame.shape[:2]
+        candidatos = [
+            ("mp4", "mp4v", self.dir / f"{view}.mp4"),
+            ("avi", "MJPG", self.dir / f"{view}.avi"),
+        ]
+        for _ext, codec, caminho in candidatos:
+            try:
+                writer = cv2.VideoWriter(
+                    str(caminho), cv2.VideoWriter_fourcc(*codec),
+                    self.fps, (int(largura), int(altura)))
+                if writer.isOpened():
+                    self.writers[view] = writer
+                    self.paths[view] = caminho
+                    self.frames[view] = 0
+                    self.stamps[view] = []
+                    self.sizes[view] = (int(largura), int(altura))
+                    print(f"[video] gravando {view}: {caminho} "
+                          f"{largura}x{altura} @ {self.fps:g} fps "
+                          f"({codec})", flush=True)
+                    return True
+                writer.release()
+            except Exception:
+                continue
+        self.desativa(f"nao consegui abrir writer para {view}")
+        return False
+
+    def escreve(self, view: str, frame, timestamp: float) -> None:
+        if not self.enabled or frame is None:
+            return
+        import cv2
+        try:
+            arr = np.asarray(frame)
+            if arr.ndim == 3 and arr.shape[2] == 4:
+                arr = cv2.cvtColor(arr, cv2.COLOR_BGRA2BGR)
+            if arr.dtype != np.uint8:
+                arr = np.clip(arr, 0, 255).astype(np.uint8)
+            if view not in self.writers:
+                if not self._abre(view, arr):
+                    return
+            writer = self.writers[view]
+            if (int(arr.shape[1]), int(arr.shape[0])) != self.sizes[view]:
+                return
+            writer.write(np.ascontiguousarray(arr))
+            self.frames[view] += 1
+            self.stamps[view].append(float(timestamp))
+        except Exception as exc:              # noqa: BLE001
+            self.desativa(f"erro ao gravar {view}: {type(exc).__name__}: {exc}")
+
+    def desativa(self, motivo: str) -> None:
+        if self.enabled:
+            self.enabled = False
+            self.erro = str(motivo)
+            print(f"[video] AVISO: gravacao desativada ({motivo})", flush=True)
+
+    def close(self) -> None:
+        for writer in self.writers.values():
+            try:
+                writer.release()
+            except Exception:
+                pass
+        self.writers = {}
+        if not self.stamps:
+            return
+        meta = {
+            "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "fps": self.fps,
+            "views": {},
+            "aux_mirrored": True,
+            "nota": ("frames auxiliares ja transformados/espelhados como no "
+                     "tracking; usar a calibracao do projeto"),
+        }
+        for view, stamps in self.stamps.items():
+            caminho = self.paths.get(view)
+            csv_path = self.dir / f"timestamps_{view}.csv"
+            try:
+                with open(csv_path, "w", newline="", encoding="utf-8") as f:
+                    w = csv.writer(f)
+                    w.writerow(["frame", "t_mono_s"])
+                    for i, t in enumerate(stamps):
+                        w.writerow([i, f"{t:.6f}"])
+                meta["views"][view] = {
+                    "file": caminho.name if caminho else None,
+                    "timestamps": csv_path.name,
+                    "frames": len(stamps),
+                    "fps_nominal": self.fps,
+                    "size": list(self.sizes.get(view, (0, 0))),
+                }
+            except Exception as exc:          # noqa: BLE001
+                print(f"[video] AVISO: timestamps {view}: {exc}", flush=True)
+        try:
+            (self.dir / "meta.json").write_text(
+                json.dumps(meta, ensure_ascii=False, indent=2),
+                encoding="utf-8")
+        except Exception as exc:              # noqa: BLE001
+            print(f"[video] AVISO: meta.json: {exc}", flush=True)
+        print(f"[video] encerrado: {self.dir} | "
+              f"{ {k: v for k, v in self.frames.items()} }", flush=True)
+
+
 class TrackingThread(threading.Thread):
     """Rodape de kinect_imu_groundtruth rodando em thread propria.
 
@@ -1143,7 +1281,8 @@ class TrackingThread(threading.Thread):
 
     def __init__(self, state, imu, with_kinect=True, use_ik=True,
                  aux_indices=(0, 1), use_zeroing=True, marker_queue=None,
-                 use_onset=True, show_window=True, use_athena=True):
+                 use_onset=True, show_window=True, use_athena=True,
+                 video_dir=None, video_fps=10.0):
         super().__init__(daemon=True)
         self.state = state
         self.imu = imu
@@ -1153,6 +1292,9 @@ class TrackingThread(threading.Thread):
         self.aux_indices = tuple(int(index) for index in aux_indices)
         self.use_zeroing = bool(use_zeroing)
         self.use_athena = bool(use_athena)
+        self.video_dir = (None if video_dir is None else Path(video_dir))
+        self.video_fps = float(video_fps)
+        self.video = None
         self.pose_detectors = {}
         self._pose_cache = {}
         self._pose_every = 3
@@ -1389,6 +1531,15 @@ class TrackingThread(threading.Thread):
             print("[tracking] nenhuma webcam auxiliar: rodando com o Kinect "
                   "apenas (triangulacao stereo desligada, KT_* vem do "
                   "depth/esqueleto)", flush=True)
+        if self.video_dir is not None:
+            try:
+                self.video = VideoRecorder(self.video_dir, fps=self.video_fps)
+                print(f"[video] gravacao ligada em {self.video_dir} "
+                      f"({self.video_fps:g} fps)", flush=True)
+            except Exception as exc:            # noqa: BLE001
+                print(f"[video] AVISO: gravacao desativada: "
+                      f"{type(exc).__name__}: {exc}", flush=True)
+                self.video = None
         if self.use_athena and self.auxiliaries:
             try:
                 from vision.lateralidade_pose import PoseLandmarkerWrapper
@@ -1577,6 +1728,13 @@ class TrackingThread(threading.Thread):
                         aux_frame, aux_index=index, want_side=want_side)
                 else:
                     aux_hands_all[index] = []
+            if self.video is not None:
+                agora_video = time.monotonic()
+                if color is not None:
+                    self.video.escreve("kinect_rgb", color, agora_video)
+                for index_video, frame_video in aux_frames.items():
+                    self.video.escreve(f"aux{index_video}", frame_video,
+                                       agora_video)
             display, palm_position, landmarks = self.tracker.detect_hand(
                 color, depth, want_side=want_side, ancora_px=ancora_px,
                 raio_px=ANCORA_MAO_RAIO_PX)
@@ -2465,6 +2623,12 @@ class TrackingThread(threading.Thread):
                     (255, 255, 255), 2)
 
     def _shutdown(self):
+        if self.video is not None:
+            try:
+                self.video.close()
+            except Exception:
+                pass
+            self.video = None
         if self.tracker is not None:
             try:
                 self.tracker.close()
@@ -5893,6 +6057,17 @@ def _build_session_meta(args, trials, source, csv_name, events_name,
                      "eventos_json": str(events_name),
                      "priming_dir": (str(priming_dir) if priming_dir
                                      else None)},
+        "videos": {
+            "enabled": bool(getattr(args, "gravar_videos", False)),
+            "dir": (
+                str(Path(str(args.videos_dir)))
+                if getattr(args, "videos_dir", "")
+                else (str(Path(str(csv_name)).with_suffix(""))
+                      + "_videos")
+            ) if getattr(args, "gravar_videos", False) else None,
+            "fps_nominal": float(getattr(args, "video_fps", 10.0)),
+            "views": ["kinect_rgb", "aux0", "aux1"],
+        },
         "tempos_fase_s": {"home": args.home_sec, "me": args.me_sec,
                           "pausa_me": args.video_sec,
                           "video": args.video_sec,   # chave legada
@@ -6165,11 +6340,10 @@ def parse_args():
                              "pos-ME em vez da pausa neutra")
     parser.add_argument("--pausa-bloco-sec", type=float,
                         default=BLOCK_PAUSE_SEC,
-                        help="Pausa entre blocos (s; protocolo: 180-300 s). "
-                             "Zerada a contagem, a tela pede ESPACO para "
-                             "iniciar o proximo bloco (nada comeca sozinho); "
-                             "ESPACO durante a contagem encurta os minutos "
-                             "restantes")
+                        help="Pausa entre blocos (s). 0 = INDETERMINADA: a "
+                             "tela pede ESPACO para iniciar o proximo bloco, "
+                             "sem contagem. >0 = contagem configuravel; ESPACO "
+                             "a encurta e depois pede confirmacao")
     parser.add_argument("--olhos-abertos", type=float,
                         default=BASELINE_EYES_OPEN_SEC,
                         help="Baseline olhos abertos (s; 0 desativa)")
@@ -6197,6 +6371,14 @@ def parse_args():
                               "tracking ao vivo (Kinect + auxiliares). "
                               "O ground truth cai no pareamento geometrico "
                               "antigo; use apenas para comparar/diagnosticar"))
+    parser.add_argument("--gravar-videos", action="store_true",
+                        help="Grava Kinect RGB + aux0/aux1 em MP4 durante a "
+                             "sessao (para reprocessar o groundtruth offline)")
+    parser.add_argument("--videos-dir", type=str, default="",
+                        help="Pasta dos videos (default: <CSV>_videos)")
+    parser.add_argument("--video-fps", type=float, default=10.0,
+                        help="FPS nominal dos videos (timestamps reais por "
+                             "frame ficam no CSV; default 10)")
     parser.add_argument("--sem-janela-tracking", action="store_true",
                         help=("NAO abre a janela de video do Kinect (OpenCV). "
                               "A medicao e a gravacao continuam identicas; "
@@ -6837,6 +7019,15 @@ def main():
     pipeline.connect(fanout, scope)
     pipeline.connect(muxer, writer)
 
+    # ---- videos opcionais das tres vistas (reprocessamento offline) ----
+    videos_dir = None
+    if getattr(args, "gravar_videos", False):
+        if getattr(args, "videos_dir", ""):
+            videos_dir = Path(args.videos_dir)
+        else:
+            videos_dir = Path(str(csv_name)).with_suffix("")
+            videos_dir = videos_dir.parent / (videos_dir.name + "_videos")
+        print(f"[video] destino: {videos_dir}", flush=True)
     tracking = TrackingThread(state, imu, with_kinect=not args.sem_kinect,
                               use_ik=not args.sem_ik,
                               aux_indices=_resolve_aux_cameras(
@@ -6845,7 +7036,9 @@ def main():
                               marker_queue=marker_queue,
                               use_onset=not args.sem_onset,
                               show_window=not args.sem_janela_tracking,
-                              use_athena=not args.sem_athena)
+                              use_athena=not args.sem_athena,
+                              video_dir=videos_dir,
+                              video_fps=getattr(args, "video_fps", 10.0))
 
     # ------------------------------------------------- controle da sessao
     # Cancelamento de emergencia (ESC/Ctrl+C/botao): as listas sao preenchidas
