@@ -65,6 +65,11 @@ def choose_side(value: str):
     return {"direita": "right", "esquerda": "left"}.get(value.lower(), None)
 
 
+def _lado_item(item):
+    """Lado de uma deteccao (dict do Kinect) ou '' para lista de landmarks."""
+    return item.get("side", "") if isinstance(item, dict) else ""
+
+
 def _uma_mao_por_vista(det, side):
     """True so' quando ha' no maximo UMA mao por vista.
 
@@ -75,13 +80,13 @@ def _uma_mao_por_vista(det, side):
     maos_kin = list(det.get("kinect_hands") or [])
     if len(maos_kin) > 1:
         return False
-    if side and maos_kin and maos_kin[0].get("side") not in (side, ""):
+    if side and maos_kin and _lado_item(maos_kin[0]) not in (side, ""):
         return False
     for maos in (det.get("aux_hands") or {}).values():
         maos = list(maos or [])
         if len(maos) > 1:
             return False
-        if side and maos and maos[0].get("side") not in (side, ""):
+        if side and maos and _lado_item(maos[0]) not in (side, ""):
             return False
     return True
 
