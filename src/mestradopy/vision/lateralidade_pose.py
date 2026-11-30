@@ -356,6 +356,71 @@ def correct_lateralidade_pose_parte_b(
     return {cam0: corrected0, cam1: corrected1}, swaps, rejections
 
 
+def filtra_maos_por_pose(
+    hands_by_cam: Dict[int, List[HandDetection]],
+    pose_landmarks_by_cam: Dict[int, PoseLandmarks],
+    reject_threshold_px: float = 60.0,
+    pose_wrist_indices: Tuple[int, int] = (POSE_LEFT_WRIST, POSE_RIGHT_WRIST),
+) -> Tuple[Dict[int, List[HandDetection]], int, int]:
+    """Gate ATHENA: mantem maos perto de um dos dois punhos do Pose.
+
+    Nao pareia as vistas: devolve as deteccoes filtradas para o pareamento
+    geometrico do processamento. Os rotulos validos do MediaPipe sao
+    preservados; o Pose so' desempata quando o lado veio desconhecido.
+    """
+    wrists_por_cam: Dict[int, Dict[str, Tuple[float, float]]] = {}
+    for cam_idx, pose in pose_landmarks_by_cam.items():
+        if pose is None:
+            continue
+        landmarks = np.asarray(pose.landmarks_px)
+        vis = (np.asarray(pose.visibility) if pose.visibility is not None
+               else np.ones(landmarks.shape[0]))
+        wrists: Dict[str, Tuple[float, float]] = {}
+        for side, idx in zip(("left", "right"), pose_wrist_indices):
+            if idx >= landmarks.shape[0] or idx >= vis.shape[0]:
+                continue
+            if vis[idx] <= 0.5:
+                continue
+            lm = landmarks[idx]
+            if lm.shape[0] >= 2 and np.isfinite(lm[:2]).all():
+                wrists[side] = (float(lm[0]), float(lm[1]))
+        if wrists:
+            wrists_por_cam[int(cam_idx)] = wrists
+
+    filtradas: Dict[int, List[HandDetection]] = {}
+    swaps = 0
+    rejeicoes = 0
+    for cam_idx, hands in hands_by_cam.items():
+        wrists = wrists_por_cam.get(int(cam_idx), {})
+        saida: List[HandDetection] = []
+        for hand in hands:
+            if not wrists:
+                saida.append(hand)
+                continue
+            raiz = np.asarray(hand.landmarks_px, np.float64)[0, :2]
+            if not np.isfinite(raiz).all():
+                rejeicoes += 1
+                continue
+            dist, lado_pose = min(
+                (float(np.linalg.norm(raiz - np.asarray(px, np.float64))), lado)
+                for lado, px in wrists.items())
+            if dist > reject_threshold_px:
+                rejeicoes += 1
+                continue
+            lado_final = (hand.side if hand.side in ("left", "right")
+                          else lado_pose)
+            if hand.side not in ("left", "right"):
+                swaps += 1
+            saida.append(HandDetection(
+                landmarks_px=np.asarray(hand.landmarks_px, np.float64).copy(),
+                side=lado_final,
+                score=float(hand.score),
+                camera_index=int(hand.camera_index),
+            ))
+        filtradas[int(cam_idx)] = saida
+    return filtradas, swaps, rejeicoes
+
+
 def correct_lateralidade_full(
     views: Dict[int, CameraView],
     hands_by_cam: Dict[int, List[HandDetection]],
@@ -376,72 +441,93 @@ def correct_lateralidade_full(
     Returns:
         LateralidadeResult com mãos pareadas, rejeitadas, swaps e rejections
     """
-    # Extrai punhos do Pose por câmera
-    kin_wrists_px = {}
+    # Extrai OS DOIS punhos do Pose por camera. A versao anterior escolhia
+    # apenas um (direito), entao a mao esquerda era rejeitada por estar longe
+    # do punho direito -> lateralidade_rejections ~200 no smoke de 30/11.
+    wrists_por_cam: Dict[int, Dict[str, Tuple[float, float]]] = {}
     for cam_idx, pose in pose_landmarks_by_cam.items():
-        landmarks = pose.landmarks_px
-        vis = pose.visibility if pose.visibility is not None else np.ones(33)
-
-        left_wrist_idx, right_wrist_idx = pose_wrist_indices
-        left_vis = vis[left_wrist_idx] if left_wrist_idx < len(vis) else 0
-        right_vis = vis[right_wrist_idx] if right_wrist_idx < len(vis) else 0
-
-        wrists = {}
-        if left_vis > 0.5 and landmarks.shape[0] > left_wrist_idx:
-            lm = landmarks[left_wrist_idx]
-            if lm.shape[0] >= 2:
-                wrists["left"] = (float(lm[0]), float(lm[1]))
-        if right_vis > 0.5 and landmarks.shape[0] > right_wrist_idx:
-            lm = landmarks[right_wrist_idx]
-            if lm.shape[0] >= 2:
-                wrists["right"] = (float(lm[0]), float(lm[1]))
-
+        if pose is None:
+            continue
+        landmarks = np.asarray(pose.landmarks_px)
+        vis = (np.asarray(pose.visibility) if pose.visibility is not None
+               else np.ones(landmarks.shape[0]))
+        wrists: Dict[str, Tuple[float, float]] = {}
+        for side, idx in zip(("left", "right"), pose_wrist_indices):
+            if idx >= landmarks.shape[0] or idx >= vis.shape[0]:
+                continue
+            if vis[idx] <= 0.5:
+                continue
+            lm = landmarks[idx]
+            if lm.shape[0] >= 2 and np.isfinite(lm[:2]).all():
+                wrists[side] = (float(lm[0]), float(lm[1]))
         if wrists:
-            # Usa o punho com maior visibilidade, ou esquerdo se empate
-            if "right" in wrists and "left" in wrists:
-                kin_wrists_px[cam_idx] = wrists["right"]  # ATHENA usa o direito como ref
-            elif "right" in wrists:
-                kin_wrists_px[cam_idx] = wrists["right"]
-            else:
-                kin_wrists_px[cam_idx] = wrists["left"]
+            wrists_por_cam[int(cam_idx)] = wrists
 
-    # Parte A: rejeita mãos longe do punho do Pose
-    hands_after_a, rejections_a, _ = correct_lateralidade_pose_parte_a(
-        views, hands_by_cam, kin_wrists_px, reject_threshold_px
-    )
+    corrected: Dict[int, List[HandDetection]] = {}
+    swaps = 0
+    rejections = 0
+    for cam_idx, hands in hands_by_cam.items():
+        wrists = wrists_por_cam.get(int(cam_idx), {})
+        saida: List[HandDetection] = []
+        for hand in hands:
+            if not wrists:
+                # Sem Pose nesta camera: preserva a deteccao como veio.
+                saida.append(hand)
+                continue
+            raiz = np.asarray(hand.landmarks_px, np.float64)[0, :2]
+            if not np.isfinite(raiz).all():
+                rejections += 1
+                continue
+            distancias = [
+                (float(np.linalg.norm(raiz - np.asarray(px, np.float64))), lado)
+                for lado, px in wrists.items()
+            ]
+            dist, lado_pose = min(distancias, key=lambda item: item[0])
+            if dist > reject_threshold_px:
+                rejections += 1
+                continue
+            # Gate geometrico do Pose. Nao sobrescrever um rotulo valido do
+            # detector: nos frames espelhados o indice anatomico do Pose pode
+            # sair trocado em relacao ao MediaPipe Hands; trocar as cegas
+            # gerava ~205 swaps por 5 s no smoke de 30/11. Se o detector nao
+            # souber o lado, o Pose desempata.
+            lado_final = hand.side if hand.side in ("left", "right") else lado_pose
+            saida.append(HandDetection(
+                landmarks_px=np.asarray(hand.landmarks_px, np.float64).copy(),
+                side=lado_final,
+                score=float(hand.score),
+                camera_index=int(hand.camera_index),
+            ))
+        corrected[int(cam_idx)] = saida
 
-    # Parte B: correção cross-camera
-    hands_after_b, swaps_b, rejections_b = correct_lateralidade_pose_parte_b(
-        views, hands_after_a, kin_wrists_px, reject_threshold_px
-    )
-
-    # Monta pares finais (assume 2 câmeras)
+    # Pareamento por lado (apos o gate do Pose). Nao parear por indice: com
+    # duas maos o indice pode estar trocado entre as vistas.
     cam_indices = sorted(views.keys())
-    paired = []
-    rejected = []
-
+    paired: List[Tuple[str, HandDetection, HandDetection]] = []
+    rejected: List[HandDetection] = []
     if len(cam_indices) >= 2:
         cam0, cam1 = cam_indices[0], cam_indices[1]
-        hands0 = hands_after_b.get(cam0, [])
-        hands1 = hands_after_b.get(cam1, [])
+        hands0 = corrected.get(cam0, [])
+        hands1 = corrected.get(cam1, [])
+        for lado in ("right", "left"):
+            h0 = next((h for h in hands0 if h.side == lado), None)
+            h1 = next((h for h in hands1 if h.side == lado), None)
+            if h0 is not None and h1 is not None:
+                paired.append((lado, h0, h1))
+        usados0 = {id(p[1]) for p in paired}
+        usados1 = {id(p[2]) for p in paired}
+        rejected.extend([h for h in hands0 if id(h) not in usados0])
+        rejected.extend([h for h in hands1 if id(h) not in usados1])
+        if not paired and len(hands0) == 1 and len(hands1) == 1:
+            lado = hands0[0].side if hands0[0].side in (
+                "left", "right") else hands1[0].side
+            if lado not in ("left", "right"):
+                lado = "unknown"
+            paired.append((lado, hands0[0], hands1[0]))
+            rejected = []
 
-        # Pareamento simples por índice (após correção)
-        for i in range(min(len(hands0), len(hands1))):
-            h0, h1 = hands0[i], hands1[i]
-            # Lado publicado = lado do cue (não do detector)
-            lado = h0.side if h0.side in ("right", "left") else h1.side
-            if lado not in ("right", "left"):
-                lado = "right"  # fallback
-            paired.append((lado, h0, h1))
-
-        # Mãos não pareadas = rejeitadas
-        if len(hands0) > len(hands1):
-            rejected.extend(hands0[len(hands1):])
-        elif len(hands1) > len(hands0):
-            rejected.extend(hands1[len(hands0):])
-
-    total_rejections = rejections_a + rejections_b + len(rejected)
-    total_swaps = len([p for p in paired if p[1].side != p[2].side])
+    total_rejections = rejections + len(rejected)
+    total_swaps = swaps
 
     return LateralidadeResult(
         paired=paired,
@@ -449,9 +535,11 @@ def correct_lateralidade_full(
         swaps=total_swaps,
         rejections=total_rejections,
         details={
-            "rejections_a": rejections_a,
-            "rejections_b": rejections_b,
-            "swaps_b": sum(1 for p in paired if p[1].side != p[2].side)
+            "rejections_pose_gate": rejections,
+            "unmatched_pair": len(rejected),
+            "swaps": swaps,
+            "wrists_por_cam": {int(k): sorted(v) for k, v in
+                               wrists_por_cam.items()},
         }
     )
 

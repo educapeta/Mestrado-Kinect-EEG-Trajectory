@@ -513,34 +513,47 @@ def _casadas_de_lateralidade(result: Any) -> List[
     return pares
 
 
+def _det_de_lateralidade(hand: Any) -> HandDetection:
+    return HandDetection(
+        side=(hand.side if getattr(hand, "side", "") in ("left", "right")
+              else "unknown"),
+        side_raw=str(getattr(hand, "side", "")),
+        score=float(getattr(hand, "score", 0.0)),
+        landmarks_px=np.asarray(hand.landmarks_px, np.float64)[:, :2],
+    )
+
+
 def _casa_maos_com_lateralidade(
         dets0: Sequence[HandDetection], dets1: Sequence[HandDetection],
         view0: Any, view1: Any, pose0: Any, pose1: Any,
-        indice0: int, indice1: int,
+        indice0: int, indice1: int, pairing: str = "geometrico",
         reject_threshold_px: float = 60.0):
-    """Aplica a correcao Athena (Pose + triangulacao + pareamento).
+    """ATHENA como GATE + pareamento geometrico existente.
 
-    Devolve (pares, swaps, rejections) ou None quando nao da' para aplicar
-    (Pose ausente/erro). O chamador cai no pareamento antigo nesse caso.
+    O Pose filtra maos longe dos dois punhos e desempata lado desconhecido;
+    depois o pareamento antigo (geometrico ou por lado) decide os pares.
+    Devolve (pares, nao_casadas, swaps, rejections) ou None se nao ha' Pose.
     """
     if pose0 is None or pose1 is None:
         return None
     try:
-        views_lat = {
-            int(indice0): _view_lateralidade(view0, indice0),
-            int(indice1): _view_lateralidade(view1, indice1),
-        }
+        from vision.lateralidade_pose import filtra_maos_por_pose
         hands_lat = {
             int(indice0): [_det_lateralidade(d, indice0) for d in dets0],
             int(indice1): [_det_lateralidade(d, indice1) for d in dets1],
         }
         poses_lat = {int(indice0): pose0, int(indice1): pose1}
-        resultado = correct_lateralidade_full(
-            views_lat, hands_lat, poses_lat,
+        filtradas, swaps, rejeicoes = filtra_maos_por_pose(
+            hands_lat, poses_lat,
             reject_threshold_px=reject_threshold_px)
-        pares = _casadas_de_lateralidade(resultado)
-        return pares, int(getattr(resultado, "swaps", 0)), \
-            int(getattr(resultado, "rejections", 0))
+        f0 = [_det_de_lateralidade(h) for h in filtradas.get(int(indice0), [])]
+        f1 = [_det_de_lateralidade(h) for h in filtradas.get(int(indice1), [])]
+        if pairing == "geometrico":
+            pares, nao_casadas = _casa_maos_geometrica(
+                f0, f1, view0, view1, _modulo_kinect())
+        else:
+            pares, nao_casadas = _casa_maos(f0, f1)
+        return pares, int(nao_casadas), int(swaps), int(rejeicoes)
     except Exception:
         return None
 
@@ -1161,14 +1174,13 @@ def process_session(session_dir: str | Path, *,
                     pose0 = pose1 = None
             resultado_lat = _casa_maos_com_lateralidade(
                 dets0, dets1, view0, view1, pose0, pose1,
-                indice0, indice1)
+                indice0, indice1, pairing=pairing)
+            nao_casadas = 0
             if resultado_lat is not None:
-                casadas, swaps_lat, rej_lat = resultado_lat
+                casadas, nao_casadas, swaps_lat, rej_lat = resultado_lat
                 stats["lateralidade_swaps"] += int(swaps_lat)
                 stats["lateralidade_rejections"] += int(rej_lat)
                 if not casadas:
-                    # Pose viu as maos mas a correcao nao manteve nenhum par:
-                    # nao descartar o frame; cai no pareamento antigo.
                     if pairing == "geometrico":
                         casadas, nao_casadas = _casa_maos_geometrica(
                             dets0, dets1, view0, view1, kinect_gt)

@@ -39,31 +39,45 @@ punhos), mas a integração **não funcionava**:
 
 ## 3. Smoke test
 
-Sessão `F:\handmvnet_videos\teste_sync3`, modo par, 5 s, `every=2`:
+Sessão `F:\handmvnet_videos\teste_sync3`, modo par, 8 s, `every=2`:
 
 | item | antes | depois |
 |---|---:|---:|
-| pares escritos | 29/124 (23,4%) | **89/124 (71,8%)** |
-| mãos aux0 | 30 | 90 |
-| mãos aux1 | 51 | 111 |
-| triangulações | 29/29 | 89/89 |
-| reprojeção aux0/aux1 (mediana) | 1,856 / 1,910 px | 2,016 / 1,751 px |
-| cobertura de junções (mediana) | 82,8% | 94,4% |
-| tempo | 4,5 s | 5,4 s |
+| pares escritos | 29/124 (23,4%) | **95/124 (76,6%)** |
+| mãos aux0 | 30 | 98 |
+| mãos aux1 | 51 | 119 |
+| triangulações | 29/29 | 95/95 |
+| reprojeção aux0/aux1 (mediana) | 1,856 / 1,910 px | 2,007 / 1,741 px |
+| cobertura de junções (mediana) | 82,8% | 93,7% |
+| `lateralidade_rejections` | — | **3** |
+| `lateralidade_swaps` | — | **0** |
+| tempo | 4,5 s | 7,9 s |
 
 O teste offline oficial continua passando:
 
 ```text
-HANDMVNET_VIDEO_OFFLINE_OK: 73/73 checks (13.3s)
+HANDMVNET_VIDEO_OFFLINE_OK: 73/73 checks (13.0s)
 ```
 
-## 4. Limitações
+## 4. Refinamento: dois punhos + gate
 
-- `lateralidade_rejections` ficou alto (201 no smoke) porque o ATHENA
-  simplificado usa **um** punho de Pose por câmera (prefere o direito); a
-  versão completa deveria considerar os dois punhos e o pareamento por
-  identidade.
-- O módulo é experimental; o pareamento geométrico antigo continua como
-  fallback e foi o que sustentou os 89 pares.
-- Ainda não há ground truth independente para medir se a lateralidade corrigida
-  melhora a precisão 3D.
+A primeira versão do ATHENA escolhia apenas o punho **direito** do Pose, então a
+mão esquerda era rejeitada por estar longe dele (201 rejeições num smoke de
+5 s). O refinamento:
+
+1. extrai **os dois punhos** (esquerdo e direito) por câmera;
+2. cada detecção é aceita se estiver perto de **algum** punho;
+3. o Pose só desempata o lado quando o MediaPipe Hands retorna desconhecido;
+4. as detecções filtradas voltam para o pareamento geométrico normal, em vez
+   de serem pareadas por índice.
+
+Resultado: rejeições caíram de 201 para **3**, sem trocas de lado, e a
+cobertura subiu para 76,6%.
+
+## 5. Limitações
+
+- O ATHENA continua sendo um gate/desempate, não a versão completa do artigo.
+- O pareamento geométrico antigo ainda é o fallback quando o Pose falha.
+- Ainda falta validar o conjunto contra uma referência 3D independente; a
+  validação de 0,5 m existente é do par geométrico, anterior a este
+  refinamento.
