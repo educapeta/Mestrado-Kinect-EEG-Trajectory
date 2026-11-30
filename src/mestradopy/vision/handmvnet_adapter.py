@@ -100,20 +100,22 @@ DEFAULT_CALIBRATION_DIR = _PROJECT_ROOT / "configs" / "calibracao"
 
 OFFICIAL_REPO_URL = "https://github.com/pyxploiter/HandMvNet"
 
-#: Evidencia sobre licenca (auditada em 17/11/2026, ver README de integracao).
+#: Evidencia sobre licenca (auditada em 17/11/2026; pesos publicados em
+#: 30/11/2026). O repositorio de codigo ainda nao tem LICENSE, mas o model card
+#: do Hugging Face declara MIT para os checkpoints.
 LICENSE_STATUS = (
-    "SEM LICENCA EXPLICITA: o repositorio oficial nao tem arquivo LICENSE e a "
-    "API do GitHub devolve license=null em 17/11/2026. Sem licenca, o padrao e' "
-    "'todos os direitos reservados': uso interno de pesquisa e' defensavel, mas "
-    "redistribuir codigo/pesos/derivados exige autorizacao dos autores."
+    "CHECKPOINTS: MIT, segundo o model card "
+    "(https://huggingface.co/pyxploiter/HandMvNet). O repositorio de codigo no "
+    "GitHub ainda nao tem arquivo LICENSE; o uso dos pesos e' MIT, mas o codigo "
+    "do repo oficial continua sem licenca explicita."
 )
-#: Evidencia sobre pesos (auditada em 17/11/2026).
+#: Evidencia sobre pesos (auditada em 17/11/2026; atualizada em 30/11/2026).
 WEIGHTS_STATUS = (
-    "PESOS NAO PUBLICADOS: o repositorio nao versiona checkpoint (0 releases, 0 "
-    "assets), o README nao linka pesos, o notebook `notebooks/infer_vis.ipynb` "
-    "aponta para caminhos locais (`../weights/...`) que nao existem no repo e as "
-    "issues #2 ('Can you share the model weights?') e #4 ('where is checkpoint?') "
-    "estao abertas sem resposta. Sem `.ckpt` o modo modelo nao roda."
+    "PESOS PUBLICADOS em 30/11/2026 no Hugging Face "
+    "(https://huggingface.co/pyxploiter/HandMvNet): checkpoints ResNet-50 para "
+    "DexYCB-MV (8 vistas, 86 MB), HO3D-MV (5 vistas, 86 MB) e MVHand (4 vistas, "
+    "86 MB), todos `state_dict` de inferencia. O repo GitHub continua sem os "
+    "arquivos; baixe para `external/HandMvNet/weights/`."
 )
 
 __all__ = [
@@ -1510,8 +1512,9 @@ def load_official_model(
     Args:
         repo_root: raiz do clone oficial (`external/HandMvNet`).
         checkpoint: caminho do `.ckpt` do Lightning. Se None, levanta
-            `HandMvNetUnavailable` (pesos nao publicados) -- use
-            `load_random_model_for_validation` apenas para smoke test.
+            `HandMvNetUnavailable` (baixe os checkpoints publicados no Hugging
+            Face) -- use `load_random_model_for_validation` apenas para smoke
+            test.
         device: "auto" (cuda>xpu>cpu), "cpu", "xpu" ou "cuda".
         config_path: yaml oficial usado quando o checkpoint NAO traz
             `hyper_parameters` (fallback). Sem ele usa `configs/exp/default.yaml`.
@@ -1785,7 +1788,7 @@ class HandMvNetAdapter:
         if not torch_available:
             reasons.append("torch nao instalado")
         if checkpoint is None:
-            reasons.append("checkpoint .ckpt ausente (pesos nao publicados)")
+            reasons.append("checkpoint .ckpt ausente (baixe do Hugging Face)")
         if self.mode == "triangulation":
             reasons.append("modo 'triangulation' forcado")
         model_ready = bool(repo_info["present"] and torch_available
@@ -1843,7 +1846,7 @@ class HandMvNetAdapter:
             return None
         if checkpoint is None:
             self._model_error = (
-                "checkpoint HandMvNet ausente (pesos nao publicados; ver "
+                "checkpoint HandMvNet ausente (baixe do Hugging Face; ver "
                 "WEIGHTS_STATUS). O adaptador usa o fallback geometrico.")
             return None
         try:

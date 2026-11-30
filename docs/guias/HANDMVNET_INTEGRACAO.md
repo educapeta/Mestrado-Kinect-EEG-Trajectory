@@ -1,5 +1,12 @@
 # HandMvNet -- avaliacao e integracao ao pipeline multiview
 
+> **Atualizacao 30/11/2026:** a issue #4 foi respondida e os checkpoints
+> ResNet-50 agora estao publicos no Hugging Face, com licenca MIT para os pesos.
+> Mesmo assim, os checkpoints sao de 4/5/8 vistas e o nosso rig tem 3; o teste
+> com o checkpoint MVHand em 3 vistas deu erro 3D sintetico de ~121 mm e 15,8 s
+> de latencia. Nao promover a fonte primaria do ground truth; ver
+> `docs/validation/HANDMVNET_CHECKPOINT_20261130.md`.
+
 **Data da avaliacao:** 17/11/2026
 **Repositorio externo:** <https://github.com/pyxploiter/HandMvNet> (clonado em
 `external/HandMvNet`, commit `aa08ed1`, 2026-08-27, ~4,9 MB)
