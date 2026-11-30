@@ -61,6 +61,12 @@ Faça **3–5 repetições**, uma por execução, trocando só o nome dos arquiv
 --csv            outputs\visao\comparacao_0p5m_novo_run2.csv
 ```
 
+> **Correção de 30/11:** as execuções antigas podiam gravar **dois pares no
+> mesmo frame** quando o `--lado-mao right` era forçado: o comparador renomeava
+> todos os pares para `right`, inclusive um par falso/da outra mão. Os CSVs
+> novos têm `n_det_aux0`, `n_det_aux1` e `n_casadas` para diagnosticar isso, e
+> o comparador agora grava **um único par por frame**.
+
 ## 5. Analisar
 
 ```powershell

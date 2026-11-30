@@ -326,7 +326,8 @@ def main() -> int:
             "erro3d_med_mm", "erro3d_p90_mm",
             "reproj_aux0_med_px", "reproj_aux1_med_px",
             "reproj_kinect_med_px", "n3d", "n_kin",
-            "kin_depth_fail", "kin_map_fail", "obs"])
+            "kin_depth_fail", "kin_map_fail", "obs",
+            "n_det_aux0", "n_det_aux1", "n_casadas"])
         if args.protocolo_0p5m:
             args.trajetoria_csv.parent.mkdir(parents=True, exist_ok=True)
             traj_file = open(args.trajetoria_csv, "w", newline="", encoding="utf-8")
@@ -567,7 +568,10 @@ def main() -> int:
                         if pair_xyz is not None else 0,
                         int(kin is not None),
                         n_kin_fail, n_kin_map,
-                        "" if pair_xyz is not None else "triangulacao_falhou"])
+                        "" if pair_xyz is not None else "triangulacao_falhou",
+                        len(dets.get(indices[0], [])),
+                        len(dets.get(indices[1], [])),
+                        len(casadas)])
                 if args.protocolo_0p5m:
                     cv2.putText(kin_bgr, f"FASE: {_fase_0p5m(time.time()-t0-args.preparacao_sec)}",
                                 (10, kin_bgr.shape[0] - 36),
