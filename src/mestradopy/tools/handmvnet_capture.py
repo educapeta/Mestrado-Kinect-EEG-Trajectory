@@ -65,6 +65,27 @@ def choose_side(value: str):
     return {"direita": "right", "esquerda": "left"}.get(value.lower(), None)
 
 
+def _uma_mao_por_vista(det, side):
+    """True so' quando ha' no maximo UMA mao por vista.
+
+    O dataset de 30/11/2026 mostrou que, com as duas maos visiveis, cada vista
+    podia escolher uma mao diferente e a triangulacao virava lixo (42/181
+    amostras aproveitaveis). Este gate impede gravar essa mistura.
+    """
+    maos_kin = list(det.get("kinect_hands") or [])
+    if len(maos_kin) > 1:
+        return False
+    if side and maos_kin and maos_kin[0].get("side") not in (side, ""):
+        return False
+    for maos in (det.get("aux_hands") or {}).values():
+        maos = list(maos or [])
+        if len(maos) > 1:
+            return False
+        if side and maos and maos[0].get("side") not in (side, ""):
+            return False
+    return True
+
+
 def calibration_arrays(alignment, aux_indices):
     K = np.asarray(alignment.kinect_matrix, np.float64)
     extr = [np.eye(4, dtype=np.float64)]
@@ -100,7 +121,11 @@ def main():
                     help="aborta se o disco ficar abaixo disso")
     ap.add_argument("--qualidade-jpeg", type=int, default=85)
     ap.add_argument("--lado", choices=["auto", "esquerda", "direita"],
-                    default="auto")
+                    default="auto",
+                    help="lado da mao a capturar; explicito evita misturar maos")
+    ap.add_argument("--permitir-duas-maos", action="store_true",
+                    help="NAO recomendado: grava mesmo com 2 maos visiveis "
+                         "(pode misturar maos entre as vistas)")
     ap.add_argument("--aux-width", type=int, default=1280)
     ap.add_argument("--aux-height", type=int, default=720)
     ap.add_argument("--aux-fps", type=int, default=30)
@@ -144,6 +169,14 @@ def main():
             det = get_landmarks_pixels(
                 tracker, color_frame, depth_frame, aux_frames, alignment,
                 want_side=side)
+            if (not args.permitir_duas_maos
+                    and not _uma_mao_por_vista(det, side)):
+                if frame_idx % 60 == 0:
+                    print("[captura] amostra ignorada: mais de uma mao "
+                          "visivel (deixe so' a mao do lado escolhido)",
+                          flush=True)
+                frame_idx += 1
+                continue
             kin = det["kinect"]
             aux_px = [det["aux"].get(int(i)) for i in aux_indices]
             if kin is None or any(p is None for p in aux_px):

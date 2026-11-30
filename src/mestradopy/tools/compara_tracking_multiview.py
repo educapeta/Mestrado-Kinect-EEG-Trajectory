@@ -224,7 +224,9 @@ def get_landmarks_pixels(tracker, color_frame, depth_frame, aux_frames,
     # Kinect
     kinect_color, kinect_hands = tracker.detect_hands_all(color_frame, depth_frame)
     
-    # Escolhe a mão desejada (se want_side especificado)
+    # Escolhe a mão desejada (se want_side especificado). Com lado explicito
+    # NAO cai para a primeira mao: se o detector viu so' a mao oposta, a
+    # amostra deve ser descartada (senao as vistas triangulam maos diferentes).
     kinect_landmarks = None
     if kinect_hands:
         if want_side:
@@ -232,7 +234,7 @@ def get_landmarks_pixels(tracker, color_frame, depth_frame, aux_frames,
                 if hand['side'] == want_side:
                     kinect_landmarks = _landmarks_de_entrada(hand)
                     break
-        if kinect_landmarks is None and kinect_hands:
+        else:
             kinect_landmarks = _landmarks_de_entrada(kinect_hands[0])
     
     kinect_pixels = None
@@ -249,8 +251,12 @@ def get_landmarks_pixels(tracker, color_frame, depth_frame, aux_frames,
         for idx, frame in aux_frames.items():
             if frame is None:
                 continue
-            hands = tracker.detect_auxiliary_hands_all({idx: frame})
-            aux_hands_all[idx] = hands.get(idx, [])
+            # `want_side` aqui e' essencial: detectar todas e pegar hands[0]
+            # fazia cada vista escolher uma mao diferente quando as DUAS
+            # apareciam, e a triangulacao virava lixo (dataset de 30/11/2026).
+            hands = tracker.detect_auxiliary_hands(
+                frame, aux_index=int(idx), want_side=want_side)
+            aux_hands_all[idx] = list(hands or [])
     for idx, hands in aux_hands_all.items():
         if hands:
             landmarks = _landmarks_de_entrada(hands[0])
