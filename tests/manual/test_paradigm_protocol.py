@@ -1,8 +1,8 @@
-"""Teste do PROTOCOLO do paradigma (sem hardware) — item #14 da revisao.
+﻿"""Teste do PROTOCOLO do paradigma (sem hardware) â€” item #14 da revisao.
 
 Cobre o que o smoke manual nao garantia:
-1. Lista de trials balanceada (250 = 6 condicoes) e cortada em blocos de 50.
-2. Duracao exata do trial (repouso 2 + cue/ME 4 + video 2 + MI 4 = 12 s).
+1. Lista de trials balanceada (100 = 4 classes x 25), 4 blocos de 25.
+2. Duracao exata do trial (ME 4 + pausa 4 + MI 4 + pausa 2 = 14 s).
 3. Codigos de marcador: unicos entre si e TODOS com legenda em CODE_NAMES.
 4. Contrato de colunas: EEG cru (34 colunas) + movimento em arquivo (58).
 5. Vigia do link (#15): sem amostras novas avisa e marca 899/898.
@@ -35,27 +35,29 @@ import eeg_motor_paradigm as p
 # 1) Lista de trials: balanceada na SESSAO e embaralhada
 # ---------------------------------------------------------------------------
 rng = random.Random(42)
-trials = p._ParadigmController.build_trial_list(50, 5, rng)
-assert len(trials) == 250, len(trials)
+trials = p._ParadigmController.build_trial_list(25, 4, rng)
+assert len(trials) == 100, len(trials)
 contagem = {}
 for trial in trials:
     contagem[trial["condicao"]] = contagem.get(trial["condicao"], 0) + 1
-assert len(contagem) == 6, contagem
-assert set(contagem.values()) == {41, 42}, contagem
+assert len(contagem) == 4, contagem
+assert set(contagem.values()) == {25}, contagem
 assert all(t["objeto"] in p.OBJECTS and t["mao"] in p.HANDS for t in trials)
 ciclica = [f"{obj}_{mao}" for obj in p.OBJECTS for mao in p.HANDS]
-assert [t["condicao"] for t in trials[:6]] != ciclica, "ordem nao embaralhada"
-# blocos de 50: 5 blocos exatos
-assert len(trials) % 50 == 0
+assert [t["condicao"] for t in trials[:4]] != ciclica, "ordem nao embaralhada"
+# blocos de 25: 4 blocos exatos
+assert len(trials) % 25 == 0
 
 # ---------------------------------------------------------------------------
-# 2) Duracao do trial = 12 s e protocolo sem ITI (repouso do proximo trial)
+# 2) Duracao do trial = 14 s (4 ME + 4 pausa + 4 MI + 2 pausa)
 # ---------------------------------------------------------------------------
-total_trial = (p.HOME_SEC + p.CUE_ME_SEC + p.PAUSE_VIDEO_SEC + p.MI_SEC)
-assert abs(total_trial - 12.0) < 1e-9, total_trial
+total_trial = (p.HOME_SEC + p.CUE_ME_SEC + p.PAUSE_VIDEO_SEC + p.MI_SEC
+               + p.POST_MI_PAUSE_SEC)
+assert abs(total_trial - 14.0) < 1e-9, total_trial
 assert p.ITI_MIN_SEC == 0.0 and p.ITI_MAX_SEC == 0.0
-assert abs(p.HOME_SEC - 2.0) < 1e-9 and abs(p.CUE_ME_SEC - 4.0) < 1e-9
-assert abs(p.PAUSE_VIDEO_SEC - 2.0) < 1e-9 and abs(p.MI_SEC - 4.0) < 1e-9
+assert abs(p.HOME_SEC - 0.0) < 1e-9 and abs(p.CUE_ME_SEC - 4.0) < 1e-9
+assert abs(p.PAUSE_VIDEO_SEC - 4.0) < 1e-9 and abs(p.MI_SEC - 4.0) < 1e-9
+assert abs(p.POST_MI_PAUSE_SEC - 2.0) < 1e-9
 
 # ---------------------------------------------------------------------------
 # 3) Codigos: unicos, com legenda, e mao/condicao sem colisao entre si
@@ -67,6 +69,8 @@ codigos = {
     "origem_ini": p.CODE_ORIGIN_START, "origem_fim": p.CODE_ORIGIN_END,
     "me_ini": p.CODE_ME_START, "me_fim": p.CODE_ME_END,
     "mi_ini": p.CODE_MI_START, "mi_fim": p.CODE_MI_END,
+    "pos_mi_ini": p.CODE_POS_MI_PAUSE_START,
+    "pos_mi_fim": p.CODE_POS_MI_PAUSE_END,
     "bloco_ini": p.CODE_BLOCK_START, "bloco_fim": p.CODE_BLOCK_END,
     "pausa_ini": p.CODE_PAUSE_START, "pausa_fim": p.CODE_PAUSE_END,
     "video": p.CODE_SLOWMO_START,
@@ -390,7 +394,7 @@ else:
     assert sys.executable in texto_gds, texto_gds
     print("  (11) mensagem do GDS OK: aponta o g.tec Suite (e nao o .venv)")
 
-print("PARADIGM_OK: 11/11 blocos (trials balanceados, trial de 12 s, codigos "
+print("PARADIGM_OK: 11/11 blocos (trials balanceados, trial de 14 s, codigos "
       "unicos, EEG de 34 colunas + movimento de 45 a 30 Hz (com KT_onset), "
       "vigia 899/898, painel de impedancias, questionario, KT_src, integracao "
       "com o treino, nome REAL do CSV/JSON nos metadados e a pre-checagem do "

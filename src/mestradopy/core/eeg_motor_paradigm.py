@@ -4,7 +4,7 @@ Programa 1 (gravacao offline). Um UNICO processo integra:
 
   1. Pipeline g.Pype: GNautilus 32 canais @ 500 Hz (ou Generator sintetico)
      -> Bandpass 1-30 Hz -> Notch 50/60 Hz -> RecordingMuxer -> CSV.
-  2. Paradigma Qt (thread principal), protocolo 2.0-pose:
+  2. Paradigma Qt (thread principal), protocolo 2.2-pose (4x4x4x2):
      [PREPARACAO ~10 min: EEG, calibracao do Kinect e teste de sinal; ESPACO
       inicia] -> [INSTRUCAO: slides + demo dos simbolos + --trials-teste
       trials de PRATICA (padrao 8; 789 + pratica=1; --sem-instrucoes pula)] ->
@@ -15,16 +15,15 @@ Programa 1 (gravacao offline). Um UNICO processo integra:
      SESSAO: 100 trials = 25 por classe x 4 classes. Cada participante faz
      2 sessoes (`--sessao {1,2}`) = 200 trials/participante; a sessao vai no
      JSON de metadados e no nome dos arquivos (gravacao_MEMI_<P>_s<N>_...).
-     Cada trial tem 22 s:
-       REPOUSO/HOME 2 s (mao no home + ponto de fixacao)
-       CUE + ME 8 s (garrafa a DIREITA ou bola a ESQUERDA da mesa + simbolo
-         da MAO esquerda/direita; o participante EXECUTA alcance/preensao/
-         hold/retorno)
-       ANIMACAO 4 s (animacao ESQUEMATICA da trajetoria: mesa, home, alvo e
-         ponto em movimento; fundo neutro, SEM video real da mao)
-       MI 8 s (BIPE sonoro no onset + tela neutra "AGORA IMAGINE";
+     Cada trial tem 14 s:
+       ME 4 s (cue no onset: garrafa a DIREITA ou bola a ESQUERDA da mesa +
+         simbolo da MAO esquerda/direita; o participante EXECUTA
+         alcance/preensao/hold)
+       PAUSA 4 s (solta o objeto e descansa a mao; tela neutra)
+       MI 4 s (BIPE sonoro no onset + tela neutra "AGORA IMAGINE";
          --mi-desenho pulsa o texto e --mi-auto-onset inicia o timer no onset
          do movimento -- ambos opt-in)
+       PAUSA 2 s (relaxa antes do proximo trial)
      Condicoes: 2 objetos x 2 maos = 4 (811 garrafa+direita, 812
      garrafa+esquerda, 813 bola+direita, 814 bola+esquerda). `caneta` saiu
      das condicoes ativas (815/816 continuam reservados como legado).
@@ -36,8 +35,9 @@ Programa 1 (gravacao offline). Um UNICO processo integra:
      do ESP32, a geometria do BRACO (ombro/cotovelo/punho + angulos, com
      cinematica inversa de elos rigidos), a ORIENTACAO DA PALMA e,
      opcionalmente (--video-real), o CLIPE do movimento em camera lenta.
-     No protocolo 2.0-pose a pausa pos-ME NAO usa video real: mostra uma
-     animacao esquematica da trajetoria (794), sem imagem da mao.
+     No protocolo 2.2-pose a pausa pos-ME e' uma PAUSA NEUTRA de 4 s
+     (794), sem video real da mao; a animacao esquematica fica opcional
+     (`--animacao-me`).
 
 O CSV final tem: Time, EEG_Ch01..ChNN, KT_x_m, KT_y_m, KT_z_m,
 IMU_L_* (11 colunas) + IMU_R_* (11 colunas) + IMU_hand, KTT_valid,
@@ -84,10 +84,10 @@ Codigos de marcador (convensao BCI Competition IV 2a estendida):
   784   = baseline repouso ativo        811 garrafa+direita, 812 garrafa+esq,
   500/501 = inicio/fim da origem         813 bola+direita, 814 bola+esquerda
   778/779 = inicio/fim da ME             815/816 = LEGADO (caneta; nao sorteados)
-  780/781 = inicio/fim da MI
+  780/781 = inicio/fim da MI             782/783 = inicio/fim da PAUSA POS-MI
   790/791 = inicio/fim do bloco      792/793 = inicio/fim da PAUSA ENTRE
                                      BLOCOS (contagem + espera do ESPACO)
-  794   = inicio da ANIMACAO esquematica (4 s; nome legado: video em 0,5x)
+  794   = inicio da PAUSA pos-ME (4 s; nome legado: video em 0,5x)
   796 = TRIAL CANCELADO pelo experimentador
   789 = trial de PRATICA (instrucoes; TODOS os eventos da pratica levam pratica=1 no JSON)
 
@@ -199,27 +199,25 @@ MOTION_HZ = 30.0
 MOTION_IN_EEG_CSV = False
 #: Versao do protocolo/arquivo. Gravada no JSON da sessao: se o protocolo
 #: mudar, as sessoes antigas continuam identificaveis.
-PROTOCOL_VERSION = "2.1-pose-anim"
-TRIALS_PER_CLASS = 25      # trials por classe EM CADA SESSAO (protocolo 2.0-pose)
+PROTOCOL_VERSION = "2.2-pose-4x4x4x2"
+TRIALS_PER_CLASS = 25      # trials por classe EM CADA SESSAO
 SESSIONS = 2               # sessoes por participante (`--sessao {1,2}`)
 
-# --- Protocolo 2.0-pose -----------------------------------------------------
-# Cada trial tem 22 s:
-#   [REPOUSO/HOME 2 s: mao na posicao inicial (home) + ponto de fixacao]
-#   [CUE + ME 8 s: objeto (garrafa a direita / bola a esquerda da mesa) +
-#    lado da mao; o participante EXECUTA alcance/preensao/hold/retorno]
-#   [ANIMACAO 4 s: animacao ESQUEMATICA da trajetoria (mesa/home/alvo/ponto),
-#    fundo neutro; SUBSTITUI o video real da mao]
-#   [MI 8 s: IMAGINA o mesmo movimento; BIPE no onset + tela neutra;
-#    apenas EEG e' registrado]
-# Sessao = 4 blocos x 25 trials = 100 trials (25 por classe x 4 classes);
-# participante = 2 sessoes x 100 = 200 trials.
-HOME_SEC = 2.0
-CUE_ME_SEC = 8.0
-ANIM_SEC = 4.0
-PAUSE_VIDEO_SEC = ANIM_SEC        # nome legado (--video-sec) = animacao
-MI_SEC = 8.0
-TRIAL_SEC = HOME_SEC + CUE_ME_SEC + ANIM_SEC + MI_SEC             # 22 s
+# --- Protocolo 2.2-pose (aquisicao de 27/11/2026) --------------------------
+# Cada trial tem 14 s:
+#   [ME 4 s: cue no onset, execucao de alcance/preensao/hold]
+#   [PAUSA 4 s: solta o objeto e descansa a mao]
+#   [MI 4 s: imagina o mesmo movimento; BIPE no onset]
+#   [PAUSA 2 s: repouso antes do proximo trial]
+# Sessao = 4 blocos x 25 trials = 100 trials (25 por classe x 4 classes).
+HOME_SEC = 0.0
+CUE_ME_SEC = 4.0
+ANIM_SEC = 4.0              # pausa pos-ME (nao e' animacao no novo protocolo)
+PAUSE_VIDEO_SEC = ANIM_SEC  # nome legado (`--video-sec`): pausa pos-ME
+MI_SEC = 4.0
+POST_MI_PAUSE_SEC = 2.0
+TRIAL_SEC = (HOME_SEC + CUE_ME_SEC + ANIM_SEC + MI_SEC
+             + POST_MI_PAUSE_SEC)                                   # 14 s
 ANIM_FPS = 30.0                   # repintura da animacao esquematica
 
 BLOCKS = 4                        # blocos por sessao
@@ -352,6 +350,9 @@ CODE_ME_START = 778
 CODE_ME_END = 779
 CODE_MI_START = 780
 CODE_MI_END = 781
+#: Inicio/fim da pausa de 2 s depois da MI (protocolo 2.2-pose).
+CODE_POS_MI_PAUSE_START = 782
+CODE_POS_MI_PAUSE_END = 783
 CODE_BLOCK_START = 790
 CODE_BLOCK_END = 791
 CODE_PAUSE_START = 792
@@ -424,15 +425,17 @@ CODE_NAMES = {
     CODE_TRIAL: "inicio do trial (repouso/home)",
     CODE_ORIGIN_START: "inicio calibracao de origem",
     CODE_ORIGIN_END: "fim calibracao de origem",
-    CODE_ME_START: "inicio fase ME (execucao, 8 s)",
-    CODE_ME_END: "fim ME (inicio da animacao esquematica)",
-    CODE_MI_START: "inicio fase MI (imaginacao, 8 s)",
-    CODE_MI_END: "fim MI (fim do trial)",
+    CODE_ME_START: "inicio fase ME (execucao, 4 s)",
+    CODE_ME_END: "fim ME (inicio da pausa pos-ME)",
+    CODE_MI_START: "inicio fase MI (imaginacao, 4 s)",
+    CODE_MI_END: "fim MI (inicio da pausa pos-MI)",
+    CODE_POS_MI_PAUSE_START: "inicio pausa pos-MI (2 s)",
+    CODE_POS_MI_PAUSE_END: "fim pausa pos-MI",
     CODE_BLOCK_START: "inicio do bloco",
     CODE_BLOCK_END: "fim do bloco",
     CODE_PAUSE_START: "inicio pausa entre blocos",
     CODE_PAUSE_END: "fim pausa entre blocos",
-    CODE_ANIM_START: "inicio da animacao esquematica (4 s; 794 legado do video)",
+    CODE_ANIM_START: "inicio da pausa pos-ME (4 s; 794 legado de animacao/video)",
     CODE_MI_ANIM_START: "inicio animacao MI com trajetoria real da ME (8 s)",
     CODE_MI_ANIM_END: "fim animacao MI com trajetoria real da ME",
     769: "cue mao esquerda",
@@ -478,8 +481,9 @@ def planejamento_protocolo():
         "trial_sec": TRIAL_SEC,
         "home_sec": HOME_SEC,
         "me_sec": CUE_ME_SEC,
-        "animacao_sec": ANIM_SEC,
+        "pausa_me_sec": ANIM_SEC,
         "mi_sec": MI_SEC,
+        "pausa_pos_mi_sec": POST_MI_PAUSE_SEC,
         "pausa_bloco_sec": BLOCK_PAUSE_SEC,
     }
 
@@ -488,7 +492,8 @@ def validar_planejamento():
     """Confere as somas do protocolo; devolve o resumo ou levanta ValueError.
 
     Autoteste: 25 trials/classe x 4 classes = 100/sessao; 4 blocos x 25 = 100;
-    2 sessoes x 100 = 200/participante; trial de 22 s.
+    2 sessoes x 100 = 200/participante; trial de 14 s (4 ME + 4 pausa +
+    4 MI + 2 pausa).
     """
     plano = planejamento_protocolo()
     if plano["trials_por_classe_por_sessao"] * plano["classes"] \
@@ -500,8 +505,9 @@ def validar_planejamento():
     if plano["trials_por_sessao"] * plano["sessoes_por_participante"] \
             != plano["trials_por_participante"]:
         raise ValueError(f"total por participante inconsistente: {plano}")
-    if abs(plano["home_sec"] + plano["me_sec"] + plano["animacao_sec"]
-           + plano["mi_sec"] - plano["trial_sec"]) > 1e-9:
+    total = (plano["home_sec"] + plano["me_sec"] + plano["pausa_me_sec"]
+             + plano["mi_sec"] + plano["pausa_pos_mi_sec"])
+    if abs(total - plano["trial_sec"]) > 1e-9:
         raise ValueError(f"duracao do trial inconsistente: {plano}")
     return plano
 
@@ -4183,7 +4189,7 @@ class _ParadigmController(QObject):
                              "protocolo_versao": PROTOCOL_VERSION}
         self._emit(CODE_SESSION, **extras_sessao)
         trial_sec = (cfg["home_sec"] + cfg["me_sec"] + cfg["video_sec"]
-                     + cfg["mi_sec"])
+                     + cfg["mi_sec"] + cfg.get("pos_mi_sec", 0.0))
         rotulo_sessao = (f"sessao {cfg['sessao']}/"
                          f"{cfg.get('sessoes', SESSIONS)} | "
                          if cfg.get("sessao") else "")
@@ -4191,8 +4197,8 @@ class _ParadigmController(QObject):
               f"{len(cfg['trials'])} trials | "
               f"{cfg['blocos']} blocos de {cfg['trials_por_bloco']} | "
               f"trial {trial_sec:g} s "
-              f"(home {cfg['home_sec']:g} + ME {cfg['me_sec']:g} + "
-              f"animacao {cfg['video_sec']:g} + MI {cfg['mi_sec']:g})",
+              f"(ME {cfg['me_sec']:g} + pausa {cfg['video_sec']:g} + "
+              f"MI {cfg['mi_sec']:g} + pausa {cfg.get('pos_mi_sec', 0.0):g})",
               flush=True)
         # 21/10/2026 (pedido do experimentador no trial real): o baseline tem
         # uma TELA DE INSTRUCAO antes de comecar (explica a ordem -- olhos
@@ -4332,21 +4338,34 @@ class _ParadigmController(QObject):
         self._schedule(cfg["me_sec"] * 1000, self._start_video_pause)
 
     def _start_video_pause(self):
-        """Fim da ME -> intervalo de 4 s antes da MI.
+        """Fim da ME -> pausa de 4 s antes da MI.
 
-        Protocolo 2.0-pose: mostra a ANIMACAO ESQUEMATICA da trajetoria
-        (`_start_animacao`) e NAO usa video real da mao. O caminho antigo do
-        clipe em camera lenta continua disponivel apenas como legado
-        (`--video-real`; ver `_start_video_pause_legado`).
+        Protocolo 2.2-pose: o padrao e' uma PAUSA NEUTRA (soltar o objeto e
+        descansar a mao). A animacao esquematica do protocolo anterior fica
+        disponivel apenas como opcao (`--animacao-me`); o video real continua
+        no caminho legado (`--video-real`).
         """
         self._emit(CODE_ME_END)
-        # `video_real` so' chega True no modo legado; o main do protocolo
-        # 2.0-pose sempre passa False. O padrao True mantem compatibilidade
-        # com chamadas antigas/testes que nao conhecem a chave.
-        if self._cfg.get("video_real", True):
+        if self._cfg.get("video_real", False):
             self._start_video_pause_legado()
-        else:
+        elif self._cfg.get("animacao_me", False):
             self._start_animacao()
+        else:
+            self._start_pausa_me()
+
+    def _start_pausa_me(self):
+        """Pausa neutra de 4 s entre ME e MI (protocolo 2.2-pose)."""
+        cfg = self._cfg
+        if cfg["video_sec"] <= 0:
+            self._start_mi()
+            return
+        self._emit(CODE_ANIM_START, tipo="pausa_me")
+        self._state.set_phase(PHASE_IDLE, cue="")
+        mensagem = ("PAUSA\n\nSolte o objeto e descanse a mao.\n\n"
+                    "Aguarde o bipe para imaginar o movimento.")
+        self._window.show_message(mensagem)
+        print(f"[paradigma] pausa pos-ME ({cfg['video_sec']:g} s)", flush=True)
+        self._schedule(int(cfg["video_sec"] * 1000), self._start_mi)
 
     def _start_animacao(self):
         """ANIMACAO ESQUEMATICA (4 s) entre a ME e a MI.
@@ -4608,8 +4627,20 @@ class _ParadigmController(QObject):
                        condicao=condicao, bloco=self._bloco + 1)
             self._mi_anim_deadline = 0
         self._state.set_phase(PHASE_IDLE, cue="")
-        self._window.show_home()
+        # Pausa de 2 s depois da MI (protocolo 2.2-pose).
+        self._emit(CODE_POS_MI_PAUSE_START,
+                   duracao_s=float(cfg.get("pos_mi_sec", POST_MI_PAUSE_SEC)))
+        self._window.show_message(
+            "PAUSA\n\nRelaxe a mao.\n\nO proximo trial comeca em instantes.")
         proximo = self._trial_index + 1
+        self._schedule(
+            int(float(cfg.get("pos_mi_sec", POST_MI_PAUSE_SEC)) * 1000),
+            lambda: self._advance_after_mi(proximo))
+
+    def _advance_after_mi(self, proximo):
+        """Encerra a pausa pos-MI e segue para o proximo trial/bloco/fim."""
+        self._emit(CODE_POS_MI_PAUSE_END)
+        cfg = self._cfg
         lista = self._active_trials if self._active_trials is not None \
             else cfg["trials"]
         if self._pratica:
@@ -5318,13 +5349,13 @@ def slides_instrucao():
         "mesa o objeto esta.\n\n"
         "Objetos: GARRAFA (a DIREITA da mesa) e BOLA (a ESQUERDA)\n"
         "(os 2 desenhos aparecem a seguir)\n\nESPACO",
-        "CADA TRIAL (22 s) TEM 4 ETAPAS\n\n"
-        "1) MAO NO HOME por 2 s (descanse)\n"
-        "2) SIMBOLO DA MAO + OBJETO por 8 s: EXECUTE o movimento\n"
-        "3) ANIMACAO de 4 s: veja a trajetoria completa do movimento (alcance, levantamento, retorno e volta ao home)\n"
-        "4) Um BIPE toca e a tela mostra AGORA IMAGINE por 8 s: "
-        "IMAGINE o movimento (sem executar)",
-        "NA FASE DE IMAGINACAO (8 s)\n\n"
+        "CADA TRIAL (14 s) TEM 4 ETAPAS\n\n"
+        "1) SIMBOLO DA MAO + OBJETO por 4 s: EXECUTE o movimento\n"
+        "2) PAUSA de 4 s: solte o objeto e descanse a mao\n"
+        "3) Um BIPE toca e a tela mostra AGORA IMAGINE por 4 s: "
+        "IMAGINE o movimento (sem executar)\n"
+        "4) PAUSA de 2 s: relaxe antes do proximo trial",
+        "NA FASE DE IMAGINACAO (4 s)\n\n"
         "Um BIPE marca o inicio e a tela mostra apenas\n"
         "AGORA IMAGINE.\n\n"
         "NAO mova a mao: apenas IMAGINE o alcance e a "
@@ -5693,8 +5724,14 @@ def _build_session_meta(args, trials, source, csv_name, events_name,
         "trials_por_sessao": len(trials),
         "trials_por_participante": TRIALS_PER_PARTICIPANT,
         "planejamento_protocolo": planejamento_protocolo(),
-        "animacao": {"tipo": "esquematica",
+        "tempos_fase_s": {
+            "home": args.home_sec, "me": args.me_sec,
+            "pausa_me": args.video_sec, "mi": args.mi_sec,
+            "pausa_pos_mi": args.pos_mi_sec,
+        },
+        "pausa_me": {"tipo": "neutra",
                      "duracao_s": args.video_sec,
+                     "animacao": bool(getattr(args, "animacao_me", False)),
                      "video_real": bool(getattr(args, "video_real", False))},
         "unidades": {
             "EEG_ChNN": "uV (counts do ADC convertidos; sinal CRU, sem filtro)",
@@ -5714,12 +5751,13 @@ def _build_session_meta(args, trials, source, csv_name, events_name,
                      "eventos_json": str(events_name),
                      "priming_dir": (str(priming_dir) if priming_dir
                                      else None)},
-        "tempos_fase_s": {"home": args.home_sec, "cue_me": args.me_sec,
-                          "animacao": args.video_sec,
+        "tempos_fase_s": {"home": args.home_sec, "me": args.me_sec,
+                          "pausa_me": args.video_sec,
                           "video": args.video_sec,   # chave legada
-                          "mi": args.mi_sec},
+                          "mi": args.mi_sec,
+                          "pausa_pos_mi": args.pos_mi_sec},
         "trial_sec": (args.home_sec + args.me_sec + args.video_sec
-                      + args.mi_sec),
+                      + args.mi_sec + args.pos_mi_sec),
         "trials_por_bloco": args.trials_por_bloco,
         "blocos": args.blocos,
         "pausa_bloco_sec": args.pausa_bloco_sec,
@@ -5967,14 +6005,22 @@ def parse_args():
                         help="Trials por bloco (protocolo: 25; o total da "
                              "sessao e' blocos x trials-por-bloco = 100)")
     parser.add_argument("--home-sec", type=float, default=HOME_SEC,
-                        help="Repouso com a mao no home (s)")
+                        help="Repouso com a mao no home (s; padrao 0 no "
+                             "protocolo 2.2-pose)")
     parser.add_argument("--me-sec", type=float, default=CUE_ME_SEC,
-                        help="Cue + execucao motora (ME) (s)")
+                        help="Cue + execucao motora (ME) (s; padrao 4)")
     parser.add_argument("--video-sec", type=float, default=PAUSE_VIDEO_SEC,
-                        help="Duracao da animacao esquematica pos-ME (s; nome "
-                             "legado 'video'; 0 = pula a animacao)")
+                        help="Pausa pos-ME (s; nome legado 'video'; "
+                             "padrao 4)")
     parser.add_argument("--mi-sec", type=float, default=MI_SEC,
-                        help="Imaginacao motora (MI) (s)")
+                        help="Imaginacao motora (MI) (s; padrao 4)")
+    parser.add_argument("--pos-mi-sec", type=float,
+                        default=POST_MI_PAUSE_SEC,
+                        help="Pausa depois da MI, antes do proximo trial "
+                             "(s; padrao 2)")
+    parser.add_argument("--animacao-me", action="store_true",
+                        help="LEGADO: mostra a animacao esquematica na pausa "
+                             "pos-ME em vez da pausa neutra")
     parser.add_argument("--pausa-bloco-sec", type=float,
                         default=BLOCK_PAUSE_SEC,
                         help="Pausa entre blocos (s; protocolo: 180-300 s). "
@@ -6499,7 +6545,8 @@ def main():
 
     trials = _ParadigmController.build_trial_list(args.trials_por_bloco,
                                                   args.blocos, rng)
-    trial_sec = (args.home_sec + args.me_sec + args.video_sec + args.mi_sec)
+    trial_sec = (args.home_sec + args.me_sec + args.video_sec + args.mi_sec
+                 + args.pos_mi_sec)
     n_pausas = max(0, args.blocos - 1)
     estimated = (args.olhos_abertos + args.olhos_fechados + args.repouso_ativo
                  + ORIGIN_CAL_SEC + args.contagem
@@ -6509,8 +6556,8 @@ def main():
           f"participante | esta: sessao {args.sessao}/{SESSIONS}")
     print(f"Sessao      : {len(trials)} trials em {args.blocos} blocos de "
           f"{args.trials_por_bloco} | trial {trial_sec:g} s "
-          f"(home {args.home_sec:g} + ME {args.me_sec:g} + "
-          f"animacao {args.video_sec:g} + MI {args.mi_sec:g})")
+          f"(ME {args.me_sec:g} + pausa {args.video_sec:g} + "
+          f"MI {args.mi_sec:g} + pausa {args.pos_mi_sec:g})")
     contagem = {cond: 0 for cond in CONDITIONS}
     for trial in trials:
         contagem[(trial["objeto"], trial["mao"])] += 1
@@ -6530,8 +6577,9 @@ def main():
     if repeticao > 2:
         print(f"[protocolo] AVISO: {repeticao} trials seguidos da mesma "
               "classe (limite do protocolo = 2)")
-    print(f"Animacao    : esquematica ({args.video_sec:g} s) | video real "
-          f"{'LIGADO (legado)' if args.video_real else 'DESLIGADO'}")
+    print(f"Pausa ME    : {args.video_sec:g} s | "
+          f"{'ANIMACAO (legado)' if args.animacao_me else 'neutra'}")
+    print(f"Pausa pos-MI: {args.pos_mi_sec:g} s")
     print(f"Duracao estimada ~{estimated / 60:.1f} min "
           f"(+ preparacao e pausas; cada pausa so' termina com ESPACO)")
 
@@ -6704,6 +6752,8 @@ def main():
             "me_sec": args.me_sec,
             "video_sec": args.video_sec,
             "mi_sec": args.mi_sec,
+            "pos_mi_sec": args.pos_mi_sec,
+            "animacao_me": args.animacao_me,
             # Protocolo 2.0-pose: animacao esquematica (False). `video_real`
             # so' vira True com --video-real (caminho legado do clipe).
             "video_real": args.video_real,

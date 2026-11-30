@@ -1,0 +1,120 @@
+# Runbook — aquisição 4x4x4x2 (ME 4 s + pausa 4 s + MI 4 s + pausa 2 s)
+
+**Versão:** 27/11/2026  
+**Protocolo:** `2.2-pose-4x4x4x2`  
+**Classes:** 4 = 2 objetos × 2 mãos (códigos 811–814).
+
+## 1. Trial
+
+```text
+0–4 s    ME: cue no onset; alcance/preensão/hold
+4–8 s    pausa: solta o objeto e descansa a mão
+8–12 s   MI: bipe; imagina o mesmo movimento
+12–14 s  pausa: relaxa antes do próximo trial
+```
+
+Marcadores:
+
+| código | evento |
+|---:|---|
+| 768 | início do trial |
+| 769 / 770 | cue mão esquerda / direita |
+| 778 / 779 | início / fim da ME |
+| 780 / 781 | início / fim da MI |
+| 782 / 783 | início / fim da pausa pós-MI |
+| 794 | início da pausa pós-ME (4 s) |
+| 811–814 | condição (objeto × mão) |
+
+Condições:
+
+- 811: garrafa + mão direita;
+- 812: garrafa + mão esquerda;
+- 813: bola + mão direita;
+- 814: bola + mão esquerda.
+
+A garrafa fica à direita da mesa e a bola à esquerda. O símbolo da mão diz
+**qual mão usar**, não o lado do objeto.
+
+## 2. Antes de começar
+
+1. Fechar gRecorder/GtecSuite.
+2. Ligar/checar Kinect, aux0 e aux1.
+3. Rodar o preflight:
+
+```powershell
+cd C:\mestradopy
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verificar_preflight_aquisicao.ps1 -Sessao 1
+```
+
+Critérios:
+
+- `RAIZ_OK`;
+- `PREFLIGHT_AQUISICAO_OK`;
+- aux0/aux1 utilizáveis;
+- Kinect RGB entregando frames;
+- planejamento: 100 trials/sessão, 4 blocos de 25, trial de 14 s.
+
+Se o preflight falhar, **não iniciar a sessão**.
+
+## 3. Iniciar a aquisição
+
+```powershell
+cd C:\mestradopy
+$env:PYTHONPATH="C:\mestradopy;C:\mestradopy\src\mestradopy;C:\mestradopy\src\mestradopy\core;C:\mestradopy\src\mestradopy\tools;C:\mestradopy\src\mestradopy\eeg"
+.\.venv\Scripts\python.exe src\mestradopy\core\eeg_motor_paradigm.py `
+  --source gnautilus `
+  --sessao 1 `
+  --participante S01 `
+  --aux-cameras 0,1 `
+  --pausa-bloco-sec 240
+```
+
+Não usar `--sem-kinect` nem `--sem-janela-tracking`: o ground truth depende do
+Kinect + aux0/aux1.
+
+Durante:
+
+- ESPAÇO pula a espera/pausa atual;
+- C cancela o trial atual (marca 796);
+- ESC aborta a sessão;
+- não conversar/mexer durante a MI.
+
+## 4. O que conferir na tela/console
+
+- 4 classes equilibradas: 25 trials por classe;
+- trial de 14 s;
+- na pausa pós-ME aparece **PAUSA** (não animação, por padrão);
+- na MI aparece **AGORA IMAGINE** e toca o bipe;
+- a janela de tracking/Kinect deve mostrar a mão e os landmarks;
+- o CSV de movimento deve conter `KT_x_m`, `KT_y_m`, `KT_z_m`,
+  `KT_hand`, `KT_src`, `KT_onset`;
+- os marcadores 778/779/780/781/782/783 e 811–814 devem aparecer no JSON.
+
+## 5. Depois da sessão
+
+Conferir:
+
+- [ ] 100 trials no JSON;
+- [ ] 25 trials por classe;
+- [ ] 4 blocos completos;
+- [ ] todos os trials com `KT_*` válido no trecho de ME;
+- [ ] marcadores 778/779/780/781/782/783;
+- [ ] arquivos CSV + JSON + log salvos em `outputs/eeg/` e vídeos em `F:`;
+- [ ] anotar fadiga, estratégia e intercorrências no histórico.
+
+## 6. Se algo falhar
+
+| sintoma | ação |
+|---|---|
+| Kinect sem RGB | fechar Kinect Studio; rodar `preview_kinect.py`; checar cabo USB 3.0/fonte |
+| aux0/aux1 com RMS alto | recalibrar; não iniciar |
+| mão fora do enquadramento | ajustar câmeras; usar `--aux-cameras 0,1` |
+| link EEG caiu | verificar g.Nautilus; a sessão pode ser abortada com ESC |
+| trial errado | C cancela; não tentar “consertar” no meio da MI |
+
+## 7. Arquivos de referência
+
+- código: `src/mestradopy/core/eeg_motor_paradigm.py`
+- preflight: `scripts/verificar_preflight_aquisicao.ps1`
+- calibrações: `configs/calibracao/`
+- análise do piloto: `docs/validation/ERD_ERS_MI_ONSET_20261127.md`
