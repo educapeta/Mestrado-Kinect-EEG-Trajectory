@@ -93,6 +93,35 @@ from vision.handmvnet_video_io import (     # noqa: E402
     timestamp_stats,
     write_meta,
 )
+from vision.lateralidade_pose import (      # noqa: E402
+    PoseLandmarks,
+    HandDetection as PoseHandDetection,
+    CameraView as PoseCameraView,
+    correct_lateralidade_full,
+    triangulate_wrist_points,
+    reproject_wrist_to_cameras,
+    PoseLandmarkerWrapper,
+)
+from vision.suavizacao_3d import (          # noqa: E402
+    SuavizadorTemporal3D,
+    suaviza_trajetoria_mao,
+    calcula_window_length,
+)
+from vision.handmvnet_video_io import (     # noqa: E402
+    PROCESSED_META_FILENAME,
+    SCHEMA_VERSION,
+    CameraTimeline,
+    TimestampRow,
+    estimate_sync_offset,
+    fmt_seconds,
+    iso_now,
+    pair_by_time,
+    probe_video,
+    read_meta,
+    read_timestamps_csv,
+    timestamp_stats,
+    write_meta,
+)
 
 #: Ordem canonica dos lados (mesma do pipeline; direita primeiro).
 HAND_SIDE_ORDER = ("right", "left", "unknown")
@@ -418,6 +447,102 @@ def _casa_maos_geometrica(dets0: Sequence[HandDetection],
         pares.append((lado, det0, det1))
     nao_casadas = (len(dets0) + len(dets1)) - 2 * len(pares)
     return pares, nao_casadas
+
+
+def _escala_pose_lateralidade(pose: Any, video_size, calib_size):
+    """Leva landmarks do Pose da resolucao do video para a da calibracao."""
+    if pose is None or not video_size or not calib_size:
+        return pose
+    vw, vh = (float(video_size[0]), float(video_size[1]))
+    cw, ch = (float(calib_size[0]), float(calib_size[1]))
+    if abs(vw - cw) < 1e-9 and abs(vh - ch) < 1e-9:
+        return pose
+    pts = np.asarray(pose.landmarks_px, dtype=np.float64).copy()
+    if pts.ndim != 2 or pts.shape[1] < 2:
+        return pose
+    pts[:, 0] *= cw / vw
+    pts[:, 1] *= ch / vh
+    return PoseLandmarks(
+        landmarks_px=pts,
+        visibility=np.asarray(pose.visibility),
+        presence=np.asarray(pose.presence),
+        handedness=getattr(pose, "handedness", None),
+    )
+
+
+def _view_lateralidade(view: Any, cam_index: int):
+    from vision.lateralidade_pose import CameraView as LCameraView
+    return LCameraView(
+        index=int(cam_index),
+        size=tuple(view.size or (0, 0)),
+        matrix=np.asarray(view.effective_matrix, np.float64),
+        dist=np.asarray(view.dist, np.float64),
+        rotation=np.asarray(view.rotation, np.float64),
+        translation=np.asarray(view.translation, np.float64),
+        rms=float(view.rms or 0.0),
+        usable=bool(view.usable),
+        camera_name=None,
+    )
+
+
+def _det_lateralidade(det: HandDetection, cam_index: int):
+    return PoseHandDetection(
+        landmarks_px=np.asarray(det.landmarks_px, np.float64).reshape(-1, 2),
+        side=det.side if det.side in ("left", "right") else "unknown",
+        score=float(det.score),
+        camera_index=int(cam_index),
+    )
+
+
+def _casadas_de_lateralidade(result: Any) -> List[
+        Tuple[str, HandDetection, HandDetection]]:
+    """Converte o resultado Athena (HandDetection dele) de volta ao contrato local."""
+    pares: List[Tuple[str, HandDetection, HandDetection]] = []
+    for lado, h0, h1 in getattr(result, "paired", []) or []:
+        d0 = HandDetection(
+            side=(h0.side if h0.side in ("left", "right") else lado),
+            side_raw=h0.side, score=float(h0.score),
+            landmarks_px=np.asarray(h0.landmarks_px, np.float64)[:, :2],
+        )
+        d1 = HandDetection(
+            side=(h1.side if h1.side in ("left", "right") else lado),
+            side_raw=h1.side, score=float(h1.score),
+            landmarks_px=np.asarray(h1.landmarks_px, np.float64)[:, :2],
+        )
+        pares.append((lado, d0, d1))
+    return pares
+
+
+def _casa_maos_com_lateralidade(
+        dets0: Sequence[HandDetection], dets1: Sequence[HandDetection],
+        view0: Any, view1: Any, pose0: Any, pose1: Any,
+        indice0: int, indice1: int,
+        reject_threshold_px: float = 60.0):
+    """Aplica a correcao Athena (Pose + triangulacao + pareamento).
+
+    Devolve (pares, swaps, rejections) ou None quando nao da' para aplicar
+    (Pose ausente/erro). O chamador cai no pareamento antigo nesse caso.
+    """
+    if pose0 is None or pose1 is None:
+        return None
+    try:
+        views_lat = {
+            int(indice0): _view_lateralidade(view0, indice0),
+            int(indice1): _view_lateralidade(view1, indice1),
+        }
+        hands_lat = {
+            int(indice0): [_det_lateralidade(d, indice0) for d in dets0],
+            int(indice1): [_det_lateralidade(d, indice1) for d in dets1],
+        }
+        poses_lat = {int(indice0): pose0, int(indice1): pose1}
+        resultado = correct_lateralidade_full(
+            views_lat, hands_lat, poses_lat,
+            reject_threshold_px=reject_threshold_px)
+        pares = _casadas_de_lateralidade(resultado)
+        return pares, int(getattr(resultado, "swaps", 0)), \
+            int(getattr(resultado, "rejections", 0))
+    except Exception:
+        return None
 
 
 def _casa_maos(dets0: Sequence[HandDetection],
@@ -899,6 +1024,39 @@ def process_session(session_dir: str | Path, *,
                     else MediaPipeHandDetector(**(detector_options or {}),
                                                verbose=verbose))
         detector_proprio = True
+    
+    # Pose detectors por camera (33 landmarks) para a correcao de lateralidade
+    # estilo ATHENA. Um detector por vista evita o tracker de VIDEO pular de
+    # uma camera para outra no mesmo estado.
+    pose_detectors: Dict[int, Any] = {}
+    pose_detector = None             # compatibilidade: pode ser injetado
+    if pose_detector is None:
+        try:
+            from vision.lateralidade_pose import PoseLandmarkerWrapper
+            pose_model_path = kinect_gt.ensure_pose_model()
+            for _idx in (indice0, indice1):
+                pose_detectors[int(_idx)] = PoseLandmarkerWrapper(
+                    model_path=pose_model_path,
+                    num_poses=1,
+                    min_detection_confidence=0.5,
+                    min_presence_confidence=0.5,
+                    min_tracking_confidence=0.5,
+                    gpu=False,
+                    verbose=verbose,
+                )
+            if verbose:
+                print("[pose] PoseLandmarkerWrapper inicializado", flush=True)
+        except Exception as exc:
+            if verbose:
+                print(f"[pose] AVISO: nao foi possivel inicializar "
+                      f"PoseLandmarker: {exc}", flush=True)
+            pose_detectors = {}
+    elif isinstance(pose_detector, dict):
+        pose_detectors = {int(k): v for k, v in pose_detector.items()}
+    else:
+        pose_detectors = {int(indice0): pose_detector,
+                          int(indice1): pose_detector}
+
     cursor0 = cursor1 = cursor_kin = None
     records: List[TriangRecord] = []
     handmvnet_records: List[Dict[str, Any]] = []
@@ -919,6 +1077,9 @@ def process_session(session_dir: str | Path, *,
         "triangulation_failed": 0,
         "methods": {},
         "sides": {"right": 0, "left": 0, "unknown": 0},
+        # Novas estatisticas para lateralidade
+        "lateralidade_swaps": 0,
+        "lateralidade_rejections": 0,
     }
     t_processado_inicio = time.monotonic()
     proc_index = 0
@@ -978,7 +1139,42 @@ def process_session(session_dir: str | Path, *,
                      for d in dets1_raw]
             bruto0_por_lado = {d.side: d for d in dets0_raw if d.side}
             bruto1_por_lado = {d.side: d for d in dets1_raw if d.side}
-            if pairing == "geometrico":
+
+            # --- correcao ATHENA de lateralidade (Pose + triangulacao) -------
+            pose0 = pose1 = None
+            if pose_detectors:
+                try:
+                    pose0 = pose_detectors.get(indice0).detect(
+                        frame0, stamp0) if pose_detectors.get(indice0) else None
+                    pose1 = pose_detectors.get(indice1).detect(
+                        frame1, stamp1) if pose_detectors.get(indice1) else None
+                    pose0 = _escala_pose_lateralidade(
+                        pose0, plan.video_sizes.get(indice0),
+                        plan.calib_sizes.get(indice0))
+                    pose1 = _escala_pose_lateralidade(
+                        pose1, plan.video_sizes.get(indice1),
+                        plan.calib_sizes.get(indice1))
+                except Exception as exc:            # noqa: BLE001
+                    if verbose:
+                        print(f"[pose] AVISO no frame: {type(exc).__name__}: "
+                              f"{exc}", flush=True)
+                    pose0 = pose1 = None
+            resultado_lat = _casa_maos_com_lateralidade(
+                dets0, dets1, view0, view1, pose0, pose1,
+                indice0, indice1)
+            if resultado_lat is not None:
+                casadas, swaps_lat, rej_lat = resultado_lat
+                stats["lateralidade_swaps"] += int(swaps_lat)
+                stats["lateralidade_rejections"] += int(rej_lat)
+                if not casadas:
+                    # Pose viu as maos mas a correcao nao manteve nenhum par:
+                    # nao descartar o frame; cai no pareamento antigo.
+                    if pairing == "geometrico":
+                        casadas, nao_casadas = _casa_maos_geometrica(
+                            dets0, dets1, view0, view1, kinect_gt)
+                    else:
+                        casadas, nao_casadas = _casa_maos(dets0, dets1)
+            elif pairing == "geometrico":
                 casadas, nao_casadas = _casa_maos_geometrica(
                     dets0, dets1, view0, view1, kinect_gt)
             else:

@@ -1227,6 +1227,13 @@ ASSETS_DIR = Path(__file__).resolve().parents[3] / "assets"
 OUTPUTS_VISAO = Path(__file__).resolve().parents[3] / "outputs" / "visao"
 POSE_MODEL_PATH = ASSETS_DIR / "models" / "hand_landmarker.task"
 POSE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+#: Modelo de POSE do corpo (33 landmarks; usado pela correcao de lateralidade
+#: no processamento offline). Nao confundir com POSE_MODEL_PATH, que e' o
+#: modelo de MAO (21 landmarks).
+POSE_LANDMARKER_MODEL_PATH = ASSETS_DIR / "models" / "pose_landmarker_lite.task"
+POSE_LANDMARKER_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+    "pose_landmarker_lite/float16/1/pose_landmarker_lite.task")
 CSV_PATH = OUTPUTS_VISAO / "kinect_imu_groundtruth.csv"
 OVERLAY_LOG_PATH = OUTPUTS_VISAO / "overlay_deviation_log.csv"
 # Trim fixo do overlay: traducao constante (px Kinect) medida UMA vez com a
@@ -2860,6 +2867,16 @@ def ensure_hand_model() -> Path:
         print("Baixando modelo MediaPipe Hands...")
         urllib.request.urlretrieve(POSE_MODEL_URL, POSE_MODEL_PATH)
     return POSE_MODEL_PATH
+
+
+def ensure_pose_model() -> Path:
+    """Garante o modelo MediaPipe Pose (33 landmarks) no disco."""
+    caminho = POSE_LANDMARKER_MODEL_PATH
+    if not caminho.exists():
+        print("Baixando modelo MediaPipe Pose...")
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        urllib.request.urlretrieve(POSE_LANDMARKER_MODEL_URL, caminho)
+    return caminho
 
 @dataclass(frozen=True)
 class AuxCameraView:
@@ -5111,6 +5128,38 @@ def criar_hand_landmarker(model_asset_path, gpu=False, **kwargs):
             ultimo_erro = f"{type(exc).__name__}: {exc}"
             continue
     raise RuntimeError(f"nao foi possivel criar o HandLandmarker: {ultimo_erro}")
+
+
+def criar_pose_landmarker(model_asset_path, gpu=False, **kwargs):
+    """Cria PoseLandmarker (33 pontos) com fallback GPU -> CPU.
+
+    Mesmo padrao de `criar_hand_landmarker`; usado pela correcao de
+    lateralidade do processamento offline.
+    """
+    tentativas = ["GPU", "CPU"] if gpu else ["CPU"]
+    ultimo_erro = None
+    for delegate_nome in tentativas:
+        try:
+            delegate = (mp.tasks.BaseOptions.Delegate.GPU
+                        if delegate_nome == "GPU"
+                        else mp.tasks.BaseOptions.Delegate.CPU)
+            base = mp.tasks.BaseOptions(
+                model_asset_path=str(model_asset_path), delegate=delegate)
+            options = mp.tasks.vision.PoseLandmarkerOptions(
+                base_options=base, **kwargs)
+            landmarker = mp.tasks.vision.PoseLandmarker.create_from_options(
+                options)
+            if delegate_nome == "GPU":
+                print("[mediapipe] pose delegate GPU ativo", flush=True)
+            elif gpu:
+                print("[mediapipe] pose GPU indisponivel; usando CPU "
+                      f"({ultimo_erro})", flush=True)
+            return landmarker, delegate_nome
+        except Exception as exc:          # build sem GPU, driver, modelo...
+            ultimo_erro = f"{type(exc).__name__}: {exc}"
+            continue
+    raise RuntimeError(
+        f"nao foi possivel criar o PoseLandmarker: {ultimo_erro}")
 
 
 class KinectHandTracker:
