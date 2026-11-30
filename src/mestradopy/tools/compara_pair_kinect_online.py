@@ -27,7 +27,7 @@ import csv
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -43,7 +43,8 @@ from camera_uvc import (  # noqa: E402
     define_modo, parse_controle_por_camera, trava_exposicao)
 from handmvnet_video_process import (  # noqa: E402
     HandDetection, MediaPipeHandDetector, _casa_maos,
-    _casa_maos_geometrica)
+    _casa_maos_com_lateralidade, _casa_maos_geometrica)
+from vision.lateralidade_pose import PoseLandmarkerWrapper  # noqa: E402
 from compara_tracking_mao import _corrige_frame_cor, _kinect_3d_21  # noqa: E402
 
 COR = {"right": (0, 230, 0), "left": (0, 165, 255), "unknown": (210, 210, 210)}
@@ -225,6 +226,8 @@ def main() -> int:
     ap.add_argument("--min-tracking-confidence", type=float, default=0.5)
     ap.add_argument("--pareamento", choices=("lateral", "geometrico"),
                     default="geometrico")
+    ap.add_argument("--sem-athena", action="store_true",
+                    help="desliga o gate de lateralidade por Pose (ATHENA)")
     ap.add_argument("--lado-mao", choices=("auto", "right", "left"),
                     default="auto",
                     help="forca a lateralidade da mao no protocolo quando as "
@@ -300,6 +303,21 @@ def main() -> int:
             min_tracking_confidence=args.min_tracking_confidence,
             verbose=False)
         print("[debug] MediaPipe detector pronto", flush=True)
+        pose_detectors: Dict[int, Any] = {}
+        if not args.sem_athena:
+            try:
+                modelo_pose = gt.ensure_pose_model()
+                for i in indices:
+                    pose_detectors[i] = PoseLandmarkerWrapper(
+                        model_path=modelo_pose, num_poses=1,
+                        gpu=False, verbose=False)
+                print("[debug] PoseLandmarker (ATHENA gate) pronto",
+                      flush=True)
+            except Exception as exc:            # noqa: BLE001
+                print(f"[aviso] ATHENA desligado: {type(exc).__name__}: "
+                      f"{exc}", flush=True)
+                pose_detectors = {}
+
         args.csv.parent.mkdir(parents=True, exist_ok=True)
         csv_file = open(args.csv, "w", newline="", encoding="utf-8")
         writer = csv.writer(csv_file)
@@ -381,17 +399,46 @@ def main() -> int:
             for k, i in enumerate(indices):
                 dets[i] = detector.detect(frames[k], f"aux{i}", stamp,
                                           aux_index=i) or []
+            poses: Dict[int, Any] = {}
+            for k, i in enumerate(indices):
+                detector_pose = pose_detectors.get(i)
+                if detector_pose is not None:
+                    try:
+                        poses[i] = detector_pose.detect(frames[k], stamp)
+                    except Exception:
+                        poses[i] = None
             if depth is not None:
                 _, kin_hands = tracker.detect_hands_all(color, depth)
             else:
                 kin_hands = []
             kin_por_lado = {h.get("side"): h for h in kin_hands if h.get("side")}
-            if args.pareamento == "geometrico":
-                casadas, _ = _casa_maos_geometrica(
+            casadas = []
+            nao_casadas = 0
+            if pose_detectors:
+                resultado_lat = _casa_maos_com_lateralidade(
+                    dets[indices[0]], dets[indices[1]],
+                    views[indices[0]], views[indices[1]],
+                    poses.get(indices[0]), poses.get(indices[1]),
+                    indices[0], indices[1], pairing=args.pareamento)
+            else:
+                resultado_lat = None
+            if resultado_lat is not None:
+                casadas, nao_casadas, _swaps, _rej = resultado_lat
+                if not casadas:
+                    if args.pareamento == "geometrico":
+                        casadas, nao_casadas = _casa_maos_geometrica(
+                            dets[indices[0]], dets[indices[1]],
+                            views[indices[0]], views[indices[1]], gt)
+                    else:
+                        casadas, nao_casadas = _casa_maos(
+                            dets[indices[0]], dets[indices[1]])
+            elif args.pareamento == "geometrico":
+                casadas, nao_casadas = _casa_maos_geometrica(
                     dets[indices[0]], dets[indices[1]],
                     views[indices[0]], views[indices[1]], gt)
             else:
-                casadas, _ = _casa_maos(dets[indices[0]], dets[indices[1]])
+                casadas, nao_casadas = _casa_maos(dets[indices[0]],
+                                                  dets[indices[1]])
             # Se as auxiliares discordam do lado (ou o casamento deu unknown),
             # o operador informa a mao pretendida. Com uma deteccao por vista,
             # o par geometrico e' valido e so' o rotulo estava errado.
