@@ -616,7 +616,7 @@ ARM_SIDE_CODE = {"left": 2, "right": 1}
 # banda); sem este limite a thread de tracking inteira ficaria parada antes do
 # loop, ou seja: sem KT_*, sem ARM_* e sem publicar o ESP32 no CSV, em
 # silencio. Passado o tempo, a sessao segue SEM a segunda vista (stereo off).
-AUX_OPEN_TIMEOUT_SEC = 8.0
+AUX_OPEN_TIMEOUT_SEC = 20.0
 # Distancia (m) acima da qual o punho medido (triangulado/MediaPipe) e
 # considerado de OUTRA mao / medida ruim e o pulso do esqueleto prevalece.
 # Protege a IK de receber um alvo impossivel quando a deteccao troca de mao.
@@ -1523,7 +1523,10 @@ class TrackingThread(threading.Thread):
         self.cv2 = cv2
         import kinect_imu_groundtruth as gt
         self.gt = gt
-        self.tracker = gt.KinectHandTracker(aux_indices=self.aux_indices)
+        # NOTA (01/12/2026): o Kinect e' aberto DEPOIS das auxiliares. Abrir o
+        # Kinect primeiro saturava o USB/DirectShow e as duas webcams
+        # estouravam o timeout de 8 s na fumaca reduzida; a ordem inversa
+        # deixou as auxiliares abrirem em ~2 s.
         # CONFERENCIA DE 5 SEGUNDOS (obrigatoria na bancada): o rotulo do
         # MediaPipe depende de o RGB chegar espelhado ou nao, e um erro aqui
         # inverte a mao de TODAS as trials -- sem nenhum rastro nos dados (o
@@ -1587,6 +1590,7 @@ class TrackingThread(threading.Thread):
             print("[tracking] nenhuma webcam auxiliar: rodando com o Kinect "
                   "apenas (triangulacao stereo desligada, KT_* vem do "
                   "depth/esqueleto)", flush=True)
+        self.tracker = gt.KinectHandTracker(aux_indices=self.aux_indices)
         if self.video_dir is not None:
             try:
                 self.video = VideoRecorder(self.video_dir, fps=self.video_fps)

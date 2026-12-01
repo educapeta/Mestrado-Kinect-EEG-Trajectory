@@ -77,6 +77,11 @@ $env:PYTHONPATH="C:\mestradopy;C:\mestradopy\src\mestradopy;C:\mestradopy\src\me
 deixa a pausa **indeterminada**: a tela espera o **ESPAÇO** para iniciar o
 próximo bloco, sem contagem.
 
+> **Atenção (teste de 01/12):** não use `--sem-preparacao` na sessão real.
+> Espere no console as linhas `[tracking] camera ...` das duas auxiliares e
+> `[athena] gate ...` antes de apertar ESPAÇO. Na fumaça sem preparação, as
+> auxiliares abriram atrasadas e o primeiro trial ficou só com o Kinect.
+
 ## 3.1. Reprocessar o groundtruth depois
 
 A pasta de vídeos já sai no formato lido pelo processador offline:

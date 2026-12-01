@@ -11098,3 +11098,20 @@ ITEM 233 (01/12/2026) [DeepSeek] - CHECK IMUS DAS DUAS MAOS
 - PENDENTE: confirmacao fisica do lado (mover so a luva direita e depois so a
   esquerda, observando qual linha muda). Se invertido, trocar no firmware/
   --imu-portas antes da sessao.
+
+================================================================================
+ITEM 234 (01/12/2026) [DeepSeek] - FUMACA REDUZIDA: G.NAUTILUS AUSENTE E CAMERAS
+================================================================================
+- Primeira tentativa: --source gnautilus falhou antes do app com
+  "No g.Nautilus devices found"; GDS OK, amplificador ausente/desligado.
+- Segunda tentativa: --source generator, 1 bloco/4 trials, --sem-preparacao,
+  --gravar-videos. Sessao abriu, mas aux0 abriu depois do primeiro trial e
+  aux1 nao abriu antes do ESC; o primeiro trial ficou so com Kinect depth.
+- CAUSA: abrir o Kinect antes das auxiliares saturava o USB/DirectShow e o
+  timeout de abertura era 8 s. FIX: abrir aux0/aux1 ANTES do KinectHandTracker
+  e AUX_OPEN_TIMEOUT_SEC=20 s.
+- Na sessao real isso e' coberto pela tela de preparacao; NAO usar
+  --sem-preparacao. Esperar no console as linhas [tracking] camera ... das duas
+  auxiliares e [athena] gate ... antes de ESPACO.
+- Vídeo kinect_rgb.mp4 foi criado (12,3 MB) na primeira tentativa; JSON/CSV/
+  movimento da tentativa abortada ficaram em gravacoes/ para inspecao.

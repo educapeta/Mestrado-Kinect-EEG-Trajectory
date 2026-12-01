@@ -42,7 +42,9 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 ## Pendências conhecidas
 
 1. Primeira sessão real do protocolo 2.2-pose-4x4x4x2 (100 trials, 4 classes) —
-   teste de bancada marcado para 01/12/2026.
+   tentativa de 01/12 com generator abortada: g.Nautilus não estava conectado e
+   as auxiliares abriram atrasadas porque `--sem-preparacao` foi usado. Refazer
+   com o amplificador e a preparação normal.
 2. Registrar EMG para descartar contaminação muscular no FBCSP.
 3. Implementar SAND-Pose (`pose_dataset.py`, `sand_pose_model.py`,
    `sand_pose_treino.py`, testes) — especificado, não implementado.
