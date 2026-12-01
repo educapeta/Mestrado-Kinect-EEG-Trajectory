@@ -1,0 +1,722 @@
+[
+ {
+  "pasta": "01_decodificacao_continua",
+  "nivel": 3,
+  "arquivo": "01_decodificacao_continua/Fu2026_SAND_spectral_attention_hand_kinematics.pdf",
+  "original_citavi": "SAND_Spectral-Attention_Neural_Decoding_of_Hand_Kinematics_from_Low-Frequency_EEG_Dynamics.pdf",
+  "referencia": "Fu; Fang; Xu et al. (2026). SAND: Spectral-Attention Neural Decoding of Hand Kinematics from Low-Frequency EEG Dynamics. IEEE transactions on bio-medical engineering. doi:10.1109/TBME.2026.3694935",
+  "resumo": "SAND: rede de dois ramos (embedding espectral no domínio da frequência + ramo temporal com Transformer) para reconstruir trajetória 2D/3D da mão a partir de EEG de baixa frequência. No WAY-EEG-GAL (5-fold) chega a Pearson r de 0,96/0,95/0,93 em x/y/z, 0,07 a 0,13 acima dos baselines; validado também em dataset próprio 2D (r 0,90/0,96) e com DTW.",
+  "relevancia": "Base direta da SAND-Pose. Define a arquitetura de referência, o dataset (WAY-EEG-GAL), a faixa de frequência (baixa) e a métrica (Pearson por eixo) que o baseline Ridge precisa reproduzir. Atenção: o 5-fold pode ser intra-sujeito/por trial; checar vazamento (ver Del Pup 2025)."
+ },
+ {
+  "pasta": "01_decodificacao_continua",
+  "nivel": 3,
+  "arquivo": "01_decodificacao_continua/Kwon2026_E2T_EEG_to_trajectory_transformer.pdf",
+  "original_citavi": "E2T_EEG-to-Trajectory_Transformer_for_Motor_Imagery-Based_Fully-DoF_Motion_Prediction.pdf",
+  "referencia": "Kwon; Jeong; Lee (2026). E2T: EEG-to-Trajectory Transformer for Motor Imagery-Based Fully-DoF Motion Prediction. IEEE transactions on neural systems and rehabilitation engineering : a publication of the IEEE Engineering in Medicine and Biology Society. doi:10.1109/TNSRE.2026.3683431",
+  "resumo": "E2T: filtros convolucionais Sinc adaptativos em frequência + encoder temporal Transformer + ensemble para prever trajetória 3D contínua do membro superior. Paradigma próprio em que cada trial tem execução motora (ME) seguida de imagética (MI) em quatro direções 3D. r médio 0,77 (ME) e 0,71 (MI); generaliza para tarefas MI não vistas com calibração reduzida.",
+  "relevancia": "O artigo mais próximo da hipótese da tese (ME como seeding para MI). Desenho ME→MI no mesmo trial, comparação ME x MI com a mesma métrica e argumento de calibração reduzida. Referência para o protocolo piloto e para o ramo Sinc da arquitetura multiescala."
+ },
+ {
+  "pasta": "01_decodificacao_continua",
+  "nivel": 3,
+  "arquivo": "01_decodificacao_continua/Zhu2026_M3T_attention_multiscale_trajectory.pdf",
+  "original_citavi": "s11571-025-10403-1 (1).pdf",
+  "referencia": "Zhu; Jiang; Huang et al. (2026). M3T-attention: a multi-level multi-scale temporal attention transformer for EEG hand movement trajectory decoding. Cognitive neurodynamics. doi:10.1007/s11571-025-10403-1",
+  "resumo": "M3T-Attention: Transformer com atenção temporal multinível e multiescala, fusão por atenção cruzada entre escalas; mapeia EEG 0,5 a 12 Hz para posição, velocidade e aceleração 3D do punho. Treinado no WAY-EEG-GAL: PCC 0,88/0,88/0,87 (x/y/z). Código aberto (github.com/jjspp/M3T_Attention).",
+  "relevancia": "Segundo trabalho no WAY-EEG-GAL com código disponível: útil para reproduzir pré-processamento e split e comparar com SAND. Reforça a banda baixa (<12 Hz) e mostra que prever velocidade/aceleração junto com a posição é viável."
+ },
+ {
+  "pasta": "01_decodificacao_continua",
+  "nivel": 3,
+  "arquivo": "01_decodificacao_continua/Wang2023_MTRT_motion_trajectory_transformer.pdf",
+  "original_citavi": "MTRT_Motion_Trajectory_Reconstruction_Transformer_for_EEG-Based_BCI_Decoding.pdf",
+  "referencia": "Wang; Li; Gong et al. (2023). MTRT: Motion Trajectory Reconstruction Transformer for EEG-Based BCI Decoding. IEEE transactions on neural systems and rehabilitation engineering : a publication of the IEEE Engineering in Medicine and Biology Society. doi:10.1109/TNSRE.2023.3275172",
+  "resumo": "MTRT: Transformer que reconstrói a trajetória de ombro, cotovelo e punho a partir de EEG, usando a geometria óssea do membro (comprimentos dos segmentos) como restrição de reconstrução. Dataset próprio de 20 sujeitos com movimentos da língua de sinais chinesa e EEG sincronizado com pontos articulares.",
+  "relevancia": "Mostra como impor restrições cinemáticas (comprimento de segmentos) na saída da rede, ideia diretamente aplicável à pose da mão (cadeia de juntas) na SAND-Pose. Também é precedente de ground truth por pontos articulares (câmera), como no nosso setup Kinect/MediaPipe."
+ },
+ {
+  "pasta": "01_decodificacao_continua",
+  "nivel": 3,
+  "arquivo": "01_decodificacao_continua/Tang2024_continuous_hand_grasp_reconstruction.pdf",
+  "original_citavi": "Reconstruction_of_Continuous_Hand_Grasp_Movement_from_EEG_Using_Deep_Learning.pdf",
+  "referencia": "Tang; Robinson; Fu et al. (2024). Reconstruction of Continuous Hand Grasp Movement from EEG Using Deep Learning. Annual International Conference of the IEEE Engineering in Medicine and Biology Society. IEEE Engineering in Medicine and Biology Society. Annual International Conference. doi:10.1109/EMBC53108.2024.10781850",
+  "resumo": "Reconstrução contínua de 8 ângulos de juntas dos dedos durante abrir/fechar a mão, com EEG de 20 sujeitos. Melhor modelo: CNN com atenção, r médio 0,63. Propõe métrica post-hoc de detecção de ciclos de preensão (83,5% detectados) e usa XAI para topografia.",
+  "relevancia": "Único da biblioteca que decodifica abertura da mão (juntas dos dedos), componente da pose alvo (abertura da garra). Dá uma ordem de grandeza realista (r≈0,6) e a ideia de métrica por evento (ciclo de preensão) além da correlação."
+ },
+ {
+  "pasta": "01_decodificacao_continua",
+  "nivel": 3,
+  "arquivo": "01_decodificacao_continua/Korik2019_decoding_imagined_3D_arm_trajectories.pdf",
+  "original_citavi": "fnbot-13-00094.pdf",
+  "referencia": "Korik; Sosnik; Siddique et al. (2019). Decoding Imagined 3D Arm Movement Trajectories From EEG to Control Two Virtual Arms-A Pilot Study. Frontiers in neurorobotics. doi:10.3389/fnbot.2019.00094",
+  "resumo": "Decodificação de trajetórias 3D imaginadas do braço (MI) com regressão linear múltipla sobre PSD de mu, beta e gama baixa, para controlar dois braços virtuais online. Offline a classificação do alvo pela trajetória foi acima do acaso (45% vs 33%); online ficou no nível do acaso. Compara com FBCSP.",
+  "relevancia": "Precedente linear de trajetória a partir de MI e evidência honesta de que o offline não se transfere fácil para o online. Bom para a discussão de limitações e para justificar o baseline linear (Ridge)."
+ },
+ {
+  "pasta": "01_decodificacao_continua",
+  "nivel": 3,
+  "arquivo": "01_decodificacao_continua/Wang2023_review_motion_trajectory_reconstruction.pdf",
+  "original_citavi": "fnins-17-1086472.pdf",
+  "referencia": "Wang; Cao; Zhou et al. (2023). A comprehensive review on motion trajectory reconstruction for EEG-based brain-computer interface. Frontiers in neuroscience. doi:10.3389/fnins.2023.1086472",
+  "resumo": "Revisão de reconstrução de trajetória de membros por EEG: diferenças ME x MI, espaços 2D/3D, paradigmas, pré-processamento, seleção de atributos, decodificadores (lineares, Kalman, deep learning) e métricas de avaliação; problemas em aberto.",
+  "relevancia": "Mapa do estado da arte para o capítulo de revisão e para justificar as escolhas de métrica e de baseline linear."
+ },
+ {
+  "pasta": "02_datasets",
+  "nivel": 3,
+  "arquivo": "02_datasets/Luciw2014_WAY_EEG_GAL_dataset.pdf",
+  "original_citavi": "sdata201447.pdf",
+  "referencia": "Luciw; Jarocka; Edin (2014). Multi-channel EEG recordings during 3,936 grasp and lift trials with varying weight and friction. Scientific data. doi:10.1038/sdata.2014.47",
+  "resumo": "Descrição do WAY-EEG-GAL: 12 participantes, 3.936 trials de alcançar-pegar-levantar um objeto com peso e atrito variáveis. EEG 32 canais, EMG de 5 músculos, posição 3D da mão e do objeto, forças/torques, 16 eventos e 18 medidas de comportamento por trial.",
+  "relevancia": "Dataset do baseline Ridge e do pré-treino da SAND-Pose. Referência obrigatória para a descrição de dados, eventos (ex.: LiftOff) e para definir as janelas."
+ },
+ {
+  "pasta": "02_datasets",
+  "nivel": 3,
+  "arquivo": "02_datasets/Cai2026_IACKD_intention_action_hand_kinematics_dataset.pdf",
+  "original_citavi": "s41597-026-07146-x.pdf",
+  "referencia": "Cai; Fu; Wang et al. (2026). Intention-Action Conflict EEG-Hand Kinematics Dataset for Unimanual Control under Congruent and Incongruent Conditions. Scientific data. doi:10.1038/s41597-026-07146-x",
+  "resumo": "IACKD: 15 participantes, 7.040 trials de controle unimanual com condições congruente/incongruente entre intenção e ação. EEG Neuroscan 32 canais a 1024 Hz e trajetória 3D da mão com Leap Motion a 170 Hz, alinhados (resíduo <30 ms em >99% dos trials), com scripts de pré-processamento.",
+  "relevancia": "Segundo dataset público com EEG + cinemática contínua da mão (mesmo grupo do SAND). Candidato a validação cruzada de dataset e exemplo de como documentar sincronização EEG-tracking."
+ },
+ {
+  "pasta": "02_datasets",
+  "nivel": 2,
+  "arquivo": "02_datasets/Dreyer2023_large_EEG_database_MI_users_profile.pdf",
+  "original_citavi": "s41597-023-02445-z.pdf",
+  "referencia": "Dreyer, P.; Roc, A.; Pillette, L.; Rimbert, S.; Lotte, F. (2023). A large EEG database with users' profile information for motor imagery brain-computer interface research. Scientific Data. doi:10.1038/s41597-023-02445-z",
+  "resumo": "Base de EEG de 87 participantes em MI mão direita/esquerda (240 trials por sessão, >20.800 trials), com perfil demográfico, de personalidade e cognitivo, e códigos OpenViBE.",
+  "relevancia": "Fonte grande para pré-treino/validação da tarefa secundária de classificação MI e para discutir variabilidade entre usuários. (PDF estava na pasta do Citavi sem referência ligada.)"
+ },
+ {
+  "pasta": "02_datasets",
+  "nivel": 2,
+  "arquivo": "02_datasets/Brunner2008_BCI_Competition_IV_2a.pdf",
+  "original_citavi": "desc_2a.pdf",
+  "referencia": "Brunner (2008). BCI Competition Dataset 2A 2008.",
+  "resumo": "Descrição do BCI Competition IV 2a (Graz): 9 sujeitos, 4 classes de MI (mão esquerda, direita, pés, língua), 22 canais EEG + 3 EOG, duas sessões.",
+  "relevancia": "Benchmark padrão para a tarefa secundária de classificação MI (EEGNet já rodado no projeto)."
+ },
+ {
+  "pasta": "02_datasets",
+  "nivel": 2,
+  "arquivo": "02_datasets/Leeb2008_BCI_Competition_IV_2b.pdf",
+  "original_citavi": "desc_2b.pdf",
+  "referencia": "Brunner (s.d.). BCI Competition 2008 2B.",
+  "resumo": "Descrição do BCI Competition IV 2b (Graz): 9 sujeitos, MI mão esquerda x direita, 3 canais bipolares (C3, Cz, C4), 5 sessões com e sem feedback.",
+  "relevancia": "Benchmark de MI com poucos canais, útil se o hardware final tiver montagem reduzida."
+ },
+ {
+  "pasta": "02_datasets",
+  "nivel": 2,
+  "arquivo": "02_datasets/Blankertz2007_Berlin_BCI_dataset.pdf",
+  "original_citavi": "blankertz2007.pdf",
+  "referencia": "Blankertz; Dornhege; Krauledat et al. (2007). The non-invasive Berlin Brain-Computer Interface: fast acquisition of effective performance in untrained subjects dataset 1A. NeuroImage. doi:10.1016/j.neuroimage.2007.01.051",
+  "resumo": "Berlin BCI: aquisição rápida de desempenho em usuários não treinados com CSP + classificador linear, a partir de calibração curta.",
+  "relevancia": "Referência clássica de calibração curta e da abordagem \"máquina aprende\" em vez de treinar o usuário; também origem do dataset 1a."
+ },
+ {
+  "pasta": "02_datasets",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "goldberger-et-al-2000-physiobank-physiotoolkit-and-physionet.pdf",
+  "referencia": " (s.d.). PhysioBank, PhysioToolkit, and PhysioNet.",
+  "resumo": "Artigo de referência do PhysioBank/PhysioToolkit/PhysioNet.",
+  "relevancia": "Citação obrigatória se usar datasets do PhysioNet (ex.: EEG Motor Movement/Imagery)."
+ },
+ {
+  "pasta": "03_ground_truth_movimento",
+  "nivel": 3,
+  "arquivo": "03_ground_truth_movimento/Mulla2025_two_cameras_markerless_hand_tracking.pdf",
+  "original_citavi": "1-s2.0-S0021929025000454-main.pdf",
+  "referencia": "Mulla; Majoni; Tilley et al. (2025). Two cameras can be as good as four for markerless hand tracking during simple finger movements. Journal of biomechanics. doi:10.1016/j.jbiomech.2025.112534",
+  "resumo": "Combina pipelines markerless abertos (MediaPipe + triangulação) para rastrear dedos e compara 2 x 4 câmeras contra referência: duas câmeras bem posicionadas bastam para movimentos simples dos dedos.",
+  "relevancia": "Justifica o setup de ground truth com poucas câmeras e dá métricas de erro para comparar com o nosso Kinect/MediaPipe/estéreo."
+ },
+ {
+  "pasta": "03_ground_truth_movimento",
+  "nivel": 3,
+  "arquivo": "03_ground_truth_movimento/Jaruchokphuriwaj2024_hand_pose_depth_camera_IMU.pdf",
+  "original_citavi": "2-1016-172898355720-23.pdf",
+  "referencia": "Jaruchokphuriwaj, T.; Varagul, J. (2024). Accurate hand pose estimation using depth camera and IMU. International Journal of Mechanical and Production Engineering 12(7), 20-23.",
+  "resumo": "Estimativa de pose da mão com câmera de profundidade (RealSense D435) + IMU (Witmotion JY61P); MediaPipe para pontos da mão. Erro médio de posição 2,33 mm; erros de ângulo yaw 0,057°, roll 0,45°, pitch 0,34°.",
+  "relevancia": "Precedente direto da fusão câmera de profundidade + IMU para posição e orientação da mão (pose = xyz + R). Hardware diferente do nosso (não é Kinect v2). Obs.: no Citavi o título está errado (\"Area efficient... carry select adder\")."
+ },
+ {
+  "pasta": "03_ground_truth_movimento",
+  "nivel": 3,
+  "arquivo": "03_ground_truth_movimento/Chang2015_Kinect_IMU_orientation_calibration.pdf",
+  "original_citavi": "2811780.2811927.pdf",
+  "referencia": "Chang, H.-I.; Desai, V.; Santana, O. et al. (2015). Opportunistic calibration of sensor orientation using the Kinect and inertial measurement unit sensor fusion. Proc. Conference on Wireless Health (ACM). doi:10.1145/2811780.2811927",
+  "resumo": "Calibração oportunista da orientação de IMUs mal posicionados usando fusão com o Kinect, sem posturas de calibração dedicadas.",
+  "relevancia": "Aplicável à calibração da IMU no antebraço/mão contra o esqueleto do Kinect no nosso protocolo de coleta."
+ },
+ {
+  "pasta": "03_ground_truth_movimento",
+  "nivel": 2,
+  "arquivo": "03_ground_truth_movimento/Zheng2026_ML_improve_Kinect_motion_capture.pdf",
+  "original_citavi": "1-s2.0-S0957417426018294-main.pdf",
+  "referencia": "Zheng; Wildt; Zhang et al. (2026). A machine learning approach to improve Kinect-based motion capture in manual material handling. Expert Systems with Applications. doi:10.1016/j.eswa.2026.132917",
+  "resumo": "Usa Azure Kinect com aprendizado de máquina para corrigir erros de oclusão e melhorar a precisão de captura de movimento markerless em manuseio de cargas, com arquitetura em três camadas (setup, modelo, avaliação).",
+  "relevancia": "Mostra limitações do Kinect (oclusão) e correção por ML; útil para discutir a qualidade do ground truth Kinect."
+ },
+ {
+  "pasta": "03_ground_truth_movimento",
+  "nivel": 2,
+  "arquivo": "03_ground_truth_movimento/Minh2019_motion_tracking_glove_IMU.pdf",
+  "original_citavi": "10.1515_pjbr-2019-0012.pdf",
+  "referencia": "Minh; Katushin; Pumwa (2019). Motion tracking glove for augmented reality and virtual reality. Paladyn, Journal of Behavioral Robotics. doi:10.1515/pjbr-2019-0012",
+  "resumo": "Luva de baixo custo (<100) só com IMUs para rastrear mão/braço em tempo real e animar um braço robótico 3D.",
+  "relevancia": "Alternativa/complemento de ground truth por IMU para orientação e dedos."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 3,
+  "arquivo": "04_metodologia_dl_eeg/DelPup2025_data_partitioning_EEG_deep_learning.pdf",
+  "original_citavi": "1-s2.0-S001048252500959X-main.pdf",
+  "referencia": "Del Pup; Zanola; Tshimanga et al. (2025). The role of data partitioning on the performance of EEG-based deep learning models in supervised cross-subject analysis: A preliminary study. Computers in biology and medicine. doi:10.1016/j.compbiomed.2025.110608",
+  "resumo": "Compara cinco esquemas de validação cruzada em três tarefas e quatro redes (ShallowConvNet, EEGNet, DeepConvNet, ResNet temporal), >100 mil modelos. Validação por sujeito e esquemas aninhados (N-LNSO) evitam vazamento; esquemas não aninhados inflam o desempenho e favorecem modelos grandes.",
+  "relevancia": "Guia para o split do WAY-EEG-GAL e dos dados próprios (por sujeito/sessão, aninhado). Essencial para não superestimar a SAND-Pose frente ao Ridge."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 3,
+  "arquivo": "04_metodologia_dl_eeg/DelPup2024_role_of_EEG_preprocessing_deep_learning.pdf",
+  "original_citavi": "2411.18392v1.pdf",
+  "referencia": "Del Pup; Zanola; Tshimanga et al. (27/11/2024). The more, the better? Evaluating the role of EEG preprocessing for deep  learning applications.",
+  "resumo": "Avalia níveis de pré-processamento (bruto, filtragem mínima, pipelines com remoção automática de artefatos) em seis tarefas e quatro arquiteturas (4.800 treinos). Pré-processamento mínimo costuma bastar; pipelines complexos nem sempre ajudam.",
+  "relevancia": "Justifica um pré-processamento enxuto antes da rede e a comparação controlada de pipelines."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 3,
+  "arquivo": null,
+  "original_citavi": null,
+  "referencia": "Kang; Chen; Wallraven (2024). I see artifacts: ICA-based EEG artifact removal does not improve deep network decoding across three BCI tasks. Journal of neural engineering. doi:10.1088/1741-2552/ad788e",
+  "resumo": "Testa Infomax e AMICA com rejeição por ICLabel, MARA ou nenhuma em três datasets e três redes: rejeitar componentes ICA traz ganho no máximo pequeno para a decodificação, com alto custo computacional.",
+  "relevancia": "Argumento para não depender de ICA no pipeline online/embarcado. (Sem PDF no Citavi; não copiado.)"
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 2,
+  "arquivo": "04_metodologia_dl_eeg/Gotz2022_training_examples_vs_parameters.pdf",
+  "original_citavi": "1-s2.0-S2153353922007088-main.pdf",
+  "referencia": "Götz; Göb; Sawant et al. (2022). Number of necessary training examples for Neural Networks with different number of trainable parameters. Journal of pathology informatics. doi:10.1016/j.jpi.2022.100114",
+  "resumo": "Relação entre número de parâmetros treináveis de uma CNN e número de exemplos necessários para atingir dada acurácia (imagens histológicas).",
+  "relevancia": "Argumento para dimensionar a SAND-Pose ao tamanho do nosso dataset (poucos sujeitos)."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 2,
+  "arquivo": "04_metodologia_dl_eeg/Brigato2020_close_look_deep_learning_small_data.pdf",
+  "original_citavi": "A_Close_Look_at_Deep_Learning_with_Small_Data.pdf",
+  "referencia": "Brigato, L.; Iocchi, L. (2020). A close look at deep learning with small data. arXiv:2003.12843 / ICPR 2020.",
+  "resumo": "Experimentos com várias arquiteturas em regime de poucos dados: complexidade do modelo é fator crítico; modelos menores e aumento de dados podem superar o estado da arte nesse regime.",
+  "relevancia": "Mesmo uso que Götz 2022: justificar redes compactas e baselines simples."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 2,
+  "arquivo": "04_metodologia_dl_eeg/Arpaia2022_metrological_analysis_MI_classification.pdf",
+  "original_citavi": "Arpaia_2022_J._Neural_Eng._19_031002.pdf",
+  "referencia": "Arpaia; Esposito; Natalizio et al. (2022). How to successfully classify EEG in motor imagery BCI: a metrological analysis of the state of the art. Journal of neural engineering. doi:10.1088/1741-2552/ac74e0",
+  "resumo": "Revisão metrológica da classificação de MI: acurácia com incerteza, repetibilidade e reprodutibilidade; mostra que muitos resultados não são comparáveis.",
+  "relevancia": "Base para reportar métricas com incerteza e estatística entre sujeitos (ver docs/ESTADO_DA_ARTE_ESTATISTICA.md)."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 2,
+  "arquivo": "04_metodologia_dl_eeg/Lotte2018_review_classification_algorithms_BCI.pdf",
+  "original_citavi": "JNE2017-reviewClassification-RevisedFinal.pdf",
+  "referencia": "Lotte; Bougrain; Cichocki et al. (2018). A review of classification algorithms for EEG-based brain-computer interfaces: a 10 year update. Journal of neural engineering. doi:10.1088/1741-2552/aab2f2",
+  "resumo": "Revisão de 10 anos (2007-2017) de classificadores para BCI-EEG: geometria Riemanniana, transferência, deep learning, tensores, aprendizado adaptativo; recomendações práticas.",
+  "relevancia": "Referência de revisão de ML para o capítulo teórico e para a tarefa de classificação MI."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 2,
+  "arquivo": "04_metodologia_dl_eeg/Wierzgala2018_signal_processing_MI_BCI_meta_analysis.pdf",
+  "original_citavi": "fninf-12-00078.pdf",
+  "referencia": "Wierzgała; Zapała; Wojcik et al. (2018). Most Popular Signal Processing Methods in Motor-Imagery BCI: A Review and Meta-Analysis. Frontiers in neuroinformatics. doi:10.3389/fninf.2018.00078",
+  "resumo": "Revisão e meta-análise de 131 artigos de MI-BCI (1997-2017): métodos de pré-processamento, extração de atributos e classificação mais usados.",
+  "relevancia": "Fonte para justificar escolhas clássicas (filtros, CSP, LDA/SVM) do baseline."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 2,
+  "arquivo": "04_metodologia_dl_eeg/Bashashati2007_survey_signal_processing_BCI.pdf",
+  "original_citavi": "bashashati2007.pdf",
+  "referencia": "Bashashati; Fatourechi; Ward et al. (2007). A survey of signal processing algorithms in brain-computer interfaces based on electrical brain signals. Journal of neural engineering. doi:10.1088/1741-2560/4/2/R03",
+  "resumo": "Levantamento de todos os métodos de processamento de sinais em BCIs por sinais elétricos publicados até 2006.",
+  "relevancia": "Referência histórica de processamento de sinais para o capítulo teórico."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "hand2012.pdf",
+  "referencia": "Hand (2012). Assessing the Performance of Classification Methods. International Statistical Review. doi:10.1111/j.1751-5823.2012.00183.x",
+  "resumo": "Discussão de métricas de desempenho de classificadores e suas armadilhas.",
+  "relevancia": "Apoio para métricas da tarefa secundária de classificação."
+ },
+ {
+  "pasta": "04_metodologia_dl_eeg",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "cohen1960.pdf",
+  "referencia": "Cohen (1960). A Coefficient of Agreement for Nominal Scales.",
+  "resumo": "Artigo original do coeficiente kappa.",
+  "relevancia": "Citação do kappa usado no BCI Competition IV 2a."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 3,
+  "arquivo": "05_artefatos_eeg/Kibrislioglu2026_Motion_Net_motion_artifact_removal.pdf",
+  "original_citavi": "motionartifactremoval.pdf",
+  "referencia": "Kibrislioglu; Laleg-Kirati (2026). Motion Artifact Removal from EEG Signals Using the Motion-Net Deep Learning Algorithm. Biomedical Signal Processing and Control. doi:10.1016/j.bspc.2025.108877",
+  "resumo": "Motion-Net: CNN (U-Net) por sujeito com atributos de grafo de visibilidade para remover artefato de movimento em EEG móvel, treinada com referências reais. Redução média de artefato 86%, ganho de SNR de 20 dB.",
+  "relevancia": "Diretamente relevante porque a execução motora (seeding) gera artefato de movimento no EEG. Referência para o tratamento de artefato nos trials de ME."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Chuang2025_ART_artifact_removal_transformer.pdf",
+  "original_citavi": "1-s2.0-S1053811925001259-main.pdf",
+  "referencia": "Chuang; Chang; Huang et al. (2025). Augmenting brain-computer interfaces with ART: An artifact removal transformer for reconstructing multichannel EEG signals. NeuroImage. doi:10.1016/j.neuroimage.2025.121123",
+  "resumo": "ART: Transformer de ponta a ponta para remover vários tipos de artefato em EEG multicanal, treinado com pares ruidoso-limpo gerados por ICA; melhora a decodificação de BCI.",
+  "relevancia": "Opção de denoising multicanal com Transformer, compatível com a família de arquiteturas da tese."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Chuang2022_IC_U_Net_denoising_autoencoder.pdf",
+  "original_citavi": "IC-U-Net-Based.pdf",
+  "referencia": "Chuang; Chang; Huang et al. (2022). IC-U-Net: A U-Net-based Denoising Autoencoder Using Mixtures of Independent Components for Automatic EEG Artifact Removal. NeuroImage. doi:10.1016/j.neuroimage.2022.119586",
+  "resumo": "IC-U-Net: autoencoder U-Net treinado com misturas de componentes ICA cerebrais e não cerebrais, com ensemble de perdas, para remoção automática de artefatos.",
+  "relevancia": "Precursor do ART; alternativa de denoising aprendido."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Zhang2021_EEGdenoiseNet_benchmark.pdf",
+  "original_citavi": "Zhang_2021_J._Neural_Eng._18_056057.pdf",
+  "referencia": "Zhang; Zhao; Wei et al. (2021). EEGdenoiseNet: a benchmark dataset for deep learning solutions of EEG denoising. Journal of neural engineering. doi:10.1088/1741-2552/ac2bf8",
+  "resumo": "EEGdenoiseNet: dataset benchmark para denoising com deep learning (4.514 segmentos limpos, 3.400 de EOG, 5.598 de EMG) e baselines.",
+  "relevancia": "Benchmark para testar qualquer módulo de denoising antes de usar nos dados próprios."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Yu2022_DeepSeparator_embedding_decomposition.pdf",
+  "original_citavi": "Yu_2022_J._Neural_Eng._19_026052.pdf",
+  "referencia": "Yu; Li; Lou et al. (2022). Embedding decomposition for artifacts removal in EEG signals. Journal of neural engineering. doi:10.1088/1741-2552/ac63eb",
+  "resumo": "DeepSeparator: encoder-decompositor-decoder que separa sinal neural e artefato no espaço de embedding e reconstrói o EEG limpo.",
+  "relevancia": "Arquitetura de denoising aprendido; referência para comparação."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Jiang2025_CLEnet_attention_artifact_removal.pdf",
+  "original_citavi": "s41598-025-98653-1.pdf",
+  "referencia": "Jiang; Tong; Wu et al. (2025). A novel EEG artifact removal algorithm based on an advanced attention mechanism. Scientific reports. doi:10.1038/s41598-025-98653-1",
+  "resumo": "CLEnet: CNN + LSTM com atenção para remover artefatos conhecidos e desconhecidos em EEG multicanal.",
+  "relevancia": "Mais uma alternativa de denoising com atenção, para a revisão."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Alkhoury2025_ARMBR_blink_artifact_removal.pdf",
+  "original_citavi": "Alkhoury_2025_J._Neural_Eng._22_036048.pdf",
+  "referencia": "Alkhoury; Scanavini; Louviot et al. (2025). Artifact-reference multivariate backward regression (ARMBR): a novel method for EEG blink artifact removal with minimal data requirements. Journal of neural engineering. doi:10.1088/1741-2552/ade566",
+  "resumo": "ARMBR: remoção leve de piscadas por regressão multivariada retrógrada com referência de artefato, exigindo poucos dados de treino; comparado a SSP, regressão, ICA.",
+  "relevancia": "Remoção de piscadas leve e adequada a pipeline online/embarcado."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Azhar2024_CNN_ocular_myogenic_artifact_removal.pdf",
+  "original_citavi": "electronics-13-04576-v3.pdf",
+  "referencia": "Azhar; Shafique; Amjad (2024). A Convolutional Neural Network for the Removal of Simultaneous Ocular and Myogenic Artifacts from EEG Signals. Electronics. doi:10.3390/electronics13224576",
+  "resumo": "CNN para remover simultaneamente artefatos oculares e miogênicos do EEG.",
+  "relevancia": "EMG facial/de pescoço é esperado durante a execução; referência de remoção conjunta."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Nahmias2021_signal_quality_ocular_motion_artifacts.pdf",
+  "original_citavi": "fnins-15-566004.pdf",
+  "referencia": "Nahmias; Kontson (2021). Quantifying Signal Quality From Unimodal and Multimodal Sources: Application to EEG With Ocular and Motion Artifacts. Frontiers in neuroscience. doi:10.3389/fnins.2021.566004",
+  "resumo": "Métodos bayesianos e de deep learning para pontuar a qualidade do sinal EEG com artefatos oculares e de movimento, usando fontes uni e multimodais.",
+  "relevancia": "Útil para um índice de qualidade por trial (rejeição/peso) nos dados próprios com movimento."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Soghoyan2021_ALICE_IC_labeling_toolbox.pdf",
+  "original_citavi": "fninf-15-720229.pdf",
+  "referencia": "Soghoyan; Ledovsky; Nekrashevich et al. (2021). A Toolbox and Crowdsourcing Platform for Automatic Labeling of Independent Components in Electroencephalography. Frontiers in neuroinformatics. doi:10.3389/fninf.2021.720229",
+  "resumo": "ALICE: toolbox e plataforma de crowdsourcing para rotular componentes independentes do EEG; mostra baixa concordância entre especialistas.",
+  "relevancia": "Apoio caso o projeto use ICA para análise offline."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 2,
+  "arquivo": "05_artefatos_eeg/Lopes2021_automatic_artifact_removal_deep_CNN.pdf",
+  "original_citavi": "Automatic_Electroencephalogram_Artifact_Removal_Using_Deep_Convolutional_Neural_Networks.pdf",
+  "referencia": "Lopes; Leal; Medeiros et al. (2021). Automatic Electroencephalogram Artifact Removal Using Deep Convolutional Neural Networks. IEEE Access. doi:10.1109/ACCESS.2021.3125728",
+  "resumo": "CNN profunda para remoção automática de artefatos em EEG de longa duração (base EPILEPSIAE).",
+  "relevancia": "Referência de denoising por CNN para a revisão."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "1-s2.0-S174680942100817X-main.pdf",
+  "referencia": "Chiu; Huwiler; Ferster et al. (2022). Get rid of the beat in mobile EEG applications: A framework towards automated cardiogenic artifact detection and removal in single-channel EEG. Biomedical Signal Processing and Control. doi:10.1016/j.bspc.2021.103220",
+  "resumo": "Detecção e remoção automática de artefato cardiogênico em EEG móvel de canal único.",
+  "relevancia": "Contexto de EEG móvel."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "ENEURO.0160-22.2022.full.pdf",
+  "referencia": "Diachenko; Houtman; Juarez-Martinez et al. (2022). Improved Manual Annotation of EEG Signals through Convolutional Neural Network Guidance. eNeuro. doi:10.1523/ENEURO.0160-22.2022",
+  "resumo": "CNN para guiar e acelerar a anotação manual de artefatos em EEG.",
+  "relevancia": "Contexto."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "peerj-13734.pdf",
+  "referencia": "Tamburro; Jansen; Lemmens et al. (2022). Automated detection and removal of flat line segments and large amplitude fluctuations in neonatal electroencephalography. PeerJ. doi:10.7717/peerj.13734",
+  "resumo": "Detecção por limiar de linha plana e grandes flutuações em EEG neonatal.",
+  "relevancia": "Pouca relação."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "sensors-23-07350.pdf",
+  "referencia": "Alreshidi; Moulitsas; Jenkins (2023). Multimodal Approach for Pilot Mental State Detection Based on EEG. Sensors (Basel, Switzerland). doi:10.3390/s23177350",
+  "resumo": "Pipeline automático de pré-processamento + Riemann + ensemble para estado mental de pilotos.",
+  "relevancia": "Pouca relação."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "1-s2.0-S0165027022000280-main.pdf",
+  "referencia": "Auger; Berry-Kravis; Ethridge (2022). Independent evaluation of the harvard automated processing pipeline for Electroencephalography 1.0 using multi-site EEG data from children with Fragile X Syndrome. Journal of neuroscience methods. doi:10.1016/j.jneumeth.2022.109501",
+  "resumo": "Avaliação independente do pipeline HAPPE em crianças com X frágil.",
+  "relevancia": "Pouca relação."
+ },
+ {
+  "pasta": "05_artefatos_eeg",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "Ballistocardiogram_Artifact_Reduction_in_Simultaneous_EEG-fMRI_Using_Deep_Learning.pdf",
+  "referencia": "McIntosh; Yao; Hong et al. (2021). Ballistocardiogram Artifact Reduction in Simultaneous EEG-fMRI Using Deep Learning. IEEE transactions on bio-medical engineering. doi:10.1109/TBME.2020.3004548",
+  "resumo": "Redução de artefato balistocardiográfico em EEG-fMRI com deep learning.",
+  "relevancia": "Pouca relação."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 3,
+  "arquivo": "06_neurofisiologia_me_mi/McFarland2000_mu_beta_topographies_MI_vs_ME.pdf",
+  "original_citavi": "A_1023437823106.pdf",
+  "referencia": "McFarland, D. J.; Miner, L. A.; Vaughan, T. M.; Wolpaw, J. R. (2000). Mu and beta rhythm topographies during motor imagery and actual movements. Brain Topography 12(3), 177-186.",
+  "resumo": "Compara topografias de mu (8-12 Hz) e beta (18-25 Hz) entre movimento real e imaginado da mão: padrões semelhantes, MI com menor amplitude.",
+  "relevancia": "Evidência central da hipótese ME→MI: execução e imagética compartilham padrões espaciais de ritmo sensório-motor."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 3,
+  "arquivo": "06_neurofisiologia_me_mi/Ehrsson2003_imagery_body_part_specific_motor_cortex.pdf",
+  "original_citavi": "ehrsson-et-al-2003-imagery-of-voluntary-movement-of-fingers-toes-and-tongue-activates-corresponding-body-part-specific.pdf",
+  "referencia": "Ehrsson; Geyer; Naito (2003). Imagery of voluntary movement of fingers, toes, and tongue activates corresponding body-part-specific motor representations. Journal of neurophysiology. doi:10.1152/jn.01113.2002",
+  "resumo": "fMRI: imaginar mover dedos, artelhos ou língua ativa as representações somatotópicas correspondentes no córtex motor, sobrepostas às da execução.",
+  "relevancia": "Base neuroanatômica da sobreposição ME/MI usada na hipótese de transferência."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 2,
+  "arquivo": "06_neurofisiologia_me_mi/Stinear2006_kinesthetic_vs_visual_MI.pdf",
+  "original_citavi": "s00221-005-0078-y.pdf",
+  "referencia": "Stinear; Byblow; Steyvers et al. (2006). Kinesthetic, but not visual, motor imagery modulates corticomotor excitability. Experimental brain research. doi:10.1007/s00221-005-0078-y",
+  "resumo": "TMS: só a imagética cinestésica (não a visual) aumenta a excitabilidade corticomotora.",
+  "relevancia": "Justifica instruir MI cinestésica no protocolo piloto."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 2,
+  "arquivo": "06_neurofisiologia_me_mi/Hashimoto1999_corticospinal_excitability_MI.pdf",
+  "original_citavi": "s002210050660.pdf",
+  "referencia": "Hashimoto, R.; Rothwell, J. C. (1999). Dynamic changes in corticospinal excitability during motor imagery. Experimental Brain Research 125, 75-81.",
+  "resumo": "TMS durante MI rítmica de punho: a excitabilidade corticoespinhal acompanha dinamicamente a fase imaginada do movimento.",
+  "relevancia": "Suporte para MI com componente temporal (trajetória), não só estado."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 2,
+  "arquivo": "06_neurofisiologia_me_mi/Pfurtscheller1997_MI_activates_primary_sensorimotor.pdf",
+  "original_citavi": "1-s2.0-S0304394097008896-main.pdf",
+  "referencia": "Pfurtscheller, G.; Neuper, C. (1997). Motor imagery activates primary sensorimotor area in humans. Neuroscience Letters 239, 65-68.",
+  "resumo": "EEG denso: MI produz ERD de mu/beta sobre a área sensório-motora primária, semelhante ao movimento.",
+  "relevancia": "Clássico de ERD em MI para o capítulo teórico."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 2,
+  "arquivo": "06_neurofisiologia_me_mi/Pfurtscheller2006_mu_rhythm_ERD_single_trial_MI.pdf",
+  "original_citavi": "pfurtscheller2006.pdf",
+  "referencia": "Pfurtscheller; Brunner; Schlögl et al. (2006). Mu rhythm (de)synchronization and EEG single-trial classification of different motor imagery tasks. NeuroImage. doi:10.1016/j.neuroimage.2005.12.003",
+  "resumo": "Reatividade de mu em MI de mão, pé e língua (60 canais, 9 sujeitos): ERD na área da mão em MI de mão e ERS em MI de pé/língua; classificação single-trial.",
+  "relevancia": "Fundamento de ERD/ERS para a tarefa de classificação MI."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 2,
+  "arquivo": "06_neurofisiologia_me_mi/Pfurtscheller1999_ERD_ERS_basic_principles.pdf",
+  "original_citavi": "pfurtscheller1999.pdf",
+  "referencia": "Pfurtscheller; Da Lopes Silva (1999). Event-related EEG/MEG synchronization and desynchronization: basic principles.",
+  "resumo": "Princípios básicos de ERD/ERS em EEG/MEG: definição, cálculo e interpretação.",
+  "relevancia": "Referência metodológica obrigatória para ERD/ERS."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 2,
+  "arquivo": "06_neurofisiologia_me_mi/Neuper2001_event_related_dynamics_cortical_rhythms.pdf",
+  "original_citavi": "neuper2001.pdf",
+  "referencia": "Neuper, C.; Pfurtscheller, G. (2001). Event-related dynamics of cortical rhythms: frequency-specific features and functional correlates. International Journal of Psychophysiology 43, 41-58.",
+  "resumo": "Dinâmica relacionada a eventos de alfa e beta: características por frequência e correlatos funcionais, incluindo rebote beta pós-movimento.",
+  "relevancia": "Base para interpretar ERD/ERS e rebote beta nos dados de ME/MI."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 2,
+  "arquivo": "06_neurofisiologia_me_mi/Pfurtscheller2006_future_prospects_ERD_ERS_BCI.pdf",
+  "original_citavi": "pfurtscheller2006 (bci).pdf",
+  "referencia": "Pfurtscheller; Neuper (2006). Future prospects of ERD/ERS in the context of brain-computer interface (BCI) developments. Progress in brain research. doi:10.1016/S0079-6123(06)59028-4",
+  "resumo": "Perspectivas do uso de ERD/ERS em BCI.",
+  "relevancia": "Capítulo teórico."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "pfurtscheller1979.pdf",
+  "referencia": "Pfurtscheller (1979). Evaluation of event-related desynchronization (ERD) preceding and following voluntary self-paced movement.",
+  "resumo": "Avaliação original de ERD antes e depois de movimentos voluntários.",
+  "relevancia": "Citação histórica."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 2,
+  "arquivo": "06_neurofisiologia_me_mi/Churchland2012_neural_population_dynamics_reaching.pdf",
+  "original_citavi": "nihms368883.pdf",
+  "referencia": "Churchland; Cunningham; Kaufman et al. (2012). Neural population dynamics during reaching. Nature. doi:10.1038/nature11129",
+  "resumo": "Dinâmica rotacional da população neural no córtex motor durante alcance (registros invasivos em macacos).",
+  "relevancia": "Base conceitual para tratar a decodificação de trajetória como problema dinâmico (modelos temporais/estado)."
+ },
+ {
+  "pasta": "06_neurofisiologia_me_mi",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "1-s2.0-S1053811903003690-main.pdf",
+  "referencia": "Jackson; Lafleur; Malouin et al. (2003). Functional cerebral reorganization following motor sequence learning through mental practice with motor imagery. NeuroImage. doi:10.1016/S1053-8119(03)00369-0",
+  "resumo": "PET: prática mental com MI reorganiza áreas de forma semelhante à prática física.",
+  "relevancia": "Contexto ME/MI."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 2,
+  "arquivo": "07_classificacao_mi/Mane2021_FBCNet_multiview_CNN.pdf",
+  "original_citavi": "2104.01233v1.pdf",
+  "referencia": "Mane, R.; Chew, E.; Chua, K. et al. (2021). FBCNet: a multi-view convolutional neural network for brain-computer interface. arXiv:2104.01233.",
+  "resumo": "FBCNet: CNN multivisão com filtros por banda (filter bank) e camada de variância, desenhada para MI com poucos dados.",
+  "relevancia": "Baseline forte de classificação MI e inspiração para o ramo espectral (filter bank)."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 2,
+  "arquivo": "07_classificacao_mi/Faghfouri2025_wrist_BCI_actual_imagined_movements.pdf",
+  "original_citavi": "Toward_Practical_Wrist_BCIs_Multi-Class_EEG_Classification_of_Actual_and_Imagined_Movements.pdf",
+  "referencia": "Faghfouri; Shalchyan (2025). Toward Practical Wrist BCIs: Multi-Class EEG Classification of Actual and Imagined Movements. IEEE Access. doi:10.1109/ACCESS.2025.3630223",
+  "resumo": "Classificação de quatro movimentos de punho (flexão, extensão, desvio radial e ulnar) em ME e MI com 16 canais e CSP/FBCSP + SVM/KNN: ~88% binário, ~52% em 4 classes; MI comparável a ME graças ao desenho sequencial ME→MI.",
+  "relevancia": "Evidência recente de que ME antes de MI no mesmo trial melhora a MI (priming), apoiando o seeding por execução."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 2,
+  "arquivo": "07_classificacao_mi/Pfeffer2026_transformer_hybrid_BCI_illiteracy.pdf",
+  "original_citavi": "1-s2.0-S0010482525017329-main.pdf",
+  "referencia": "Pfeffer; Wong; Ling (2026). Transformer-based hybrid systems to combat BCI illiteracy. Computers in biology and medicine. doi:10.1016/j.compbiomed.2025.111378",
+  "resumo": "Arquiteturas híbridas CNN + Transformer com bloco de ruído estocástico para MI binária e multiclasse, focando usuários com baixo desempenho (BCI illiteracy).",
+  "relevancia": "Referência de híbridos CNN-Transformer em MI e da questão de usuários com baixo desempenho."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 2,
+  "arquivo": "07_classificacao_mi/Zhang2023_MF_CNN_single_upper_limb_MI.pdf",
+  "original_citavi": "fnins-17-1129049.pdf",
+  "referencia": "Zhang; Chen; Xu et al. (2023). Recognition of single upper limb motor imagery tasks from EEG using multi-branch fusion convolutional neural network. Frontiers in neuroscience. doi:10.3389/fnins.2023.1129049",
+  "resumo": "MF-CNN multirramo que funde EEG bruto e mapas tempo-frequência para MI de tarefas de um mesmo membro superior.",
+  "relevancia": "Precedente de MI intra-membro e de fusão de ramos temporal + espectral."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 2,
+  "arquivo": "07_classificacao_mi/Lee2019_CWT_CNN_motor_imagery.pdf",
+  "original_citavi": "entropy-21-01199-v2.pdf",
+  "referencia": "Lee; Choi (2019). Application of Continuous Wavelet Transform and Convolutional Neural Network in Decoding Motor Imagery Brain-Computer Interface. Entropy. doi:10.3390/e21121199",
+  "resumo": "Transformada wavelet contínua + CNN para classificar MI.",
+  "relevancia": "Representação tempo-frequência como entrada."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 2,
+  "arquivo": "07_classificacao_mi/Zhu2019_separated_channel_CNN_training_free_MI.pdf",
+  "original_citavi": "1-s2.0-S1746809418303264-main.pdf",
+  "referencia": "Zhu; Li; Li et al. (2019). Separated channel convolutional neural network to realize the training free motor imagery BCI systems. Biomedical Signal Processing and Control. doi:10.1016/j.bspc.2018.12.027",
+  "resumo": "CNN com canais separados para MI sem treino por sujeito (cross-subject).",
+  "relevancia": "Generalização entre sujeitos."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 2,
+  "arquivo": "07_classificacao_mi/Lotte2011_regularized_CSP.pdf",
+  "original_citavi": "Regularizing_Common_Spatial_Patterns_to_Improve_BCI_Designs_Unified_Theory_and_New_Algorithms (2).pdf",
+  "referencia": "Lotte; Guan (2011). Regularizing common spatial patterns to improve BCI designs: unified theory and new algorithms. IEEE transactions on bio-medical engineering. doi:10.1109/TBME.2010.2082539",
+  "resumo": "Framework unificado de CSP regularizado e quatro novos algoritmos RCSP; comparação de 11 variantes.",
+  "relevancia": "Baseline clássico (CSP) para a tarefa MI com poucos dados."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 2,
+  "arquivo": "07_classificacao_mi/Meng2021_gaze_fixation_MI_BCI.pdf",
+  "original_citavi": "fnhum-15-773603.pdf",
+  "referencia": "Meng; Wu; Li et al. (2021). Effects of Gaze Fixation on the Performance of a Motor Imagery-Based Brain-Computer Interface. Frontiers in human neuroscience. doi:10.3389/fnhum.2021.773603",
+  "resumo": "Efeito da posição de fixação do olhar (congruente/incongruente) no desempenho de MI-BCI.",
+  "relevancia": "Cuidado de protocolo: controlar fixação visual na coleta de MI."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "fnins-17-1152563.pdf",
+  "referencia": "Ramu; Lakshminarayanan (2023). Enhanced motor imagery of digits within the same hand via vibrotactile stimulation. Frontiers in neuroscience. doi:10.3389/fnins.2023.1152563",
+  "resumo": "Estímulo vibrotátil antes da MI de dedos melhora ERD e classificação.",
+  "relevancia": "Contexto."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "19599.pdf",
+  "referencia": "Páez-Amaro; Moreno-Barbosa; Hernández-López et al. (2022). EEG motor imagery classification using machine learning techniques. Revista Mexicana de Física. doi:10.31349/RevMexFis.68.041102",
+  "resumo": "Classificação de MI com técnicas de ML clássicas.",
+  "relevancia": "Contexto."
+ },
+ {
+  "pasta": "07_classificacao_mi",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "011008_1.pdf",
+  "referencia": "Trakoolwilaiwan; Behboodi; Lee et al. (2018). Convolutional neural network for high-accuracy functional near-infrared spectroscopy in a brain-computer interface: three-class classification of rest, right-, and left-hand motor execution. Neurophotonics. doi:10.1117/1.NPh.5.1.011008",
+  "resumo": "CNN para fNIRS-BCI (repouso, mão direita, esquerda).",
+  "relevancia": "Outra modalidade; pouca relação."
+ },
+ {
+  "pasta": "08_aquisicao_sistemas",
+  "nivel": 2,
+  "arquivo": "08_aquisicao_sistemas/Sultana2025_dry_EEG_out_of_lab_MI.pdf",
+  "original_citavi": "sultana_eeg_headsets_2025.pdf",
+  "referencia": "Sultana; Matran-Fernandez; Halder et al. (2025). An out-of-the-lab evaluation of dry EEG technology on a large-scale motor imagery brain-computer interface dataset. Journal of neural engineering. doi:10.1088/1741-2552/ae2e8a",
+  "resumo": "Avalia EEG seco fora do laboratório (530 participantes) contra EEG úmido: robusto em ruído moderado, mas mais artefato muscular em condições dinâmicas.",
+  "relevancia": "Relevante para a escolha de eletrodos (g.Nautilus) e para esperar artefato muscular durante execução."
+ },
+ {
+  "pasta": "08_aquisicao_sistemas",
+  "nivel": 2,
+  "arquivo": "08_aquisicao_sistemas/Duarte2017_UFSC_low_cost_BCI_AR_Drone.pdf",
+  "original_citavi": "Low cost Brain Computer Interface system.pdf",
+  "referencia": "Duarte, R. M. (2017). Low cost Brain Computer Interface system for AR.Drone control. Dissertação de mestrado, PPGEAS/UFSC.",
+  "resumo": "Dissertação UFSC (PPGEAS): BCI de baixo custo para controlar um AR.Drone.",
+  "relevancia": "Precedente local do programa; útil para formato e para hardware de baixo custo."
+ },
+ {
+  "pasta": "08_aquisicao_sistemas",
+  "nivel": 2,
+  "arquivo": "08_aquisicao_sistemas/Schalk2004_BCI2000.pdf",
+  "original_citavi": "BCI2000_A_General-Purpose_Brain-Computer.pdf",
+  "referencia": "Schalk; McFarland; Hinterberger et al. (2004). BCI2000: a general-purpose brain-computer interface (BCI) system. IEEE transactions on bio-medical engineering. doi:10.1109/TBME.2004.827072",
+  "resumo": "BCI2000: sistema de propósito geral para pesquisa em BCI (aquisição, processamento, aplicação).",
+  "relevancia": "Referência de arquitetura de software de aquisição/online."
+ },
+ {
+  "pasta": "08_aquisicao_sistemas",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "kim2015.pdf",
+  "referencia": "Kim; Kim; Jo (2015). Quantitative evaluation of a low-cost noninvasive hybrid interface based on EEG and eye movement. IEEE transactions on neural systems and rehabilitation engineering : a publication of the IEEE Engineering in Medicine and Biology Society. doi:10.1109/TNSRE.2014.2365834",
+  "resumo": "Interface híbrida de baixo custo EEG + rastreamento ocular avaliada pela lei de Fitts.",
+  "relevancia": "Contexto de avaliação de controle contínuo."
+ },
+ {
+  "pasta": "08_aquisicao_sistemas",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "fnhum-18-1448584.pdf",
+  "referencia": "Dillen; Omidi; Díaz et al. (2024). Evaluating the real-world usability of BCI control systems with augmented reality: a user study protocol. Frontiers in human neuroscience. doi:10.3389/fnhum.2024.1448584",
+  "resumo": "Protocolo de avaliação de usabilidade de BCI-MI com realidade aumentada.",
+  "relevancia": "Contexto."
+ },
+ {
+  "pasta": "09_revisoes_bci",
+  "nivel": 2,
+  "arquivo": "09_revisoes_bci/Wolpaw2002_BCI_communication_control.pdf",
+  "original_citavi": "1-s2.0-S1388245702000573-main.pdf",
+  "referencia": "Wolpaw, J. R.; Birbaumer, N.; McFarland, D. J.; Pfurtscheller, G.; Vaughan, T. M. (2002). Brain-computer interfaces for communication and control. Clinical Neurophysiology 113, 767-791.",
+  "resumo": "Revisão clássica de BCI para comunicação e controle.",
+  "relevancia": "Citação base da introdução."
+ },
+ {
+  "pasta": "09_revisoes_bci",
+  "nivel": 2,
+  "arquivo": "09_revisoes_bci/NicolasAlonso2012_BCI_review.pdf",
+  "original_citavi": "sensors-12-01211.pdf",
+  "referencia": "Nicolas-Alonso; Gomez-Gil (2012). Brain computer interfaces, a review. Sensors (Basel, Switzerland). doi:10.3390/s120201211",
+  "resumo": "Revisão das etapas de um BCI: aquisição, pré-processamento, extração de atributos, classificação, interface de controle.",
+  "relevancia": "Introdução e capítulo teórico."
+ },
+ {
+  "pasta": "09_revisoes_bci",
+  "nivel": 2,
+  "arquivo": "09_revisoes_bci/He2015_noninvasive_BCI_sensorimotor_rhythms.pdf",
+  "original_citavi": "Noninvasive_Brain-Computer_Interfaces_Based_on_Sensorimotor_Rhythms.pdf",
+  "referencia": "He; Baxter; Edelman et al. (2015). Noninvasive Brain-Computer Interfaces Based on Sensorimotor Rhythms. Proceedings of the IEEE. Institute of Electrical and Electronics Engineers. doi:10.1109/jproc.2015.2407272",
+  "resumo": "Revisão de BCIs não invasivos por ritmos sensório-motores, incluindo controle contínuo de dispositivos e mapeamento para fonte cortical.",
+  "relevancia": "Introdução e justificativa de SMR."
+ },
+ {
+  "pasta": "09_revisoes_bci",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "2188-2126-69-4-0319.pdf",
+  "referencia": "Saito; Kamagata; Akashi et al. (2023). Review of Performance Improvement of a Noninvasive Brain-computer Interface in Communication and Motor Control for Clinical Applications. Juntendo Iji zasshi = Juntendo medical journal. doi:10.14789/jmj.JMJ23-0011-R",
+  "resumo": "Revisão de melhoria de desempenho de BCI não invasivo em aplicações clínicas.",
+  "relevancia": "Introdução."
+ },
+ {
+  "pasta": "09_revisoes_bci",
+  "nivel": 1,
+  "arquivo": null,
+  "original_citavi": "Elicit - EEG-Based Control of Prosthetic Limbs - Report.pdf",
+  "referencia": "Relatório Elicit (s.d.). EEG-based control of prosthetic limbs.",
+  "resumo": "Relatório gerado no Elicit sobre acurácia e usabilidade de BCI-EEG para controle de prótese de membro superior.",
+  "relevancia": "Não é fonte primária; usar só para localizar artigos."
+ }
+]
