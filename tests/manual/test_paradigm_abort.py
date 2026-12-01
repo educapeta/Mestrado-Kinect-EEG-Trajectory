@@ -193,7 +193,7 @@ class _WindowFake:
     def show_video_frame(self, _imagem):
         self.mostrados.append("video")
 
-    def show_trial_progress(self, feito, total):
+    def show_trial_progress(self, feito, total, pratica=False):
         self.progresso.append((feito, total))
 
 
@@ -218,7 +218,8 @@ class _ControladorTeste(p._ParadigmController):
         return dict(self.eventos).get(code, {})
 
 
-def novo_controlador(trials, por_bloco=2, blocos=2, pausa_bloco_sec=0.0):
+def novo_controlador(trials, por_bloco=2, blocos=2, pausa_bloco_sec=0.0,
+                     contagem_retomada=0):
     state = p.SharedState()
     janela = _WindowFake()
     controlador = _ControladorTeste(
@@ -227,6 +228,7 @@ def novo_controlador(trials, por_bloco=2, blocos=2, pausa_bloco_sec=0.0):
                 "video_sec": 0.0, "mi_sec": 0.0,
                 "trials_por_bloco": por_bloco, "blocos": blocos,
                 "pausa_bloco_sec": pausa_bloco_sec, "contagem": 0,
+                "contagem_retomada": contagem_retomada,
                 "olhos_abertos": 0.0, "olhos_fechados": 0.0,
                 "repouso_ativo": 0.0, "preparacao": False,
                 "priming_dir": "", "salvar_priming": False,
@@ -254,6 +256,7 @@ assert state.phase == p.PHASE_HOME, state.phase
 controlador, janela, state = novo_controlador(TRIALS, pausa_bloco_sec=120.0)
 controlador._run_trial(0)
 controlador.cancel_trial()                 # -> trial 2 (indice 1)
+controlador._ultima_acao.clear()           # 2o C e' outra tecla (> 0,35 s)
 controlador.cancel_trial()                 # -> fecha o bloco de 2 trials
 assert controlador._pause_on_end is not None, "faltou a pausa entre blocos"
 assert p.CODE_PAUSE_START in controlador.codigos()
@@ -277,11 +280,49 @@ assert len(controlador.eventos) == antes
 
 # 4e) skip() so' encurta a pausa corrente (nao mexe na trial)
 controlador, janela, state = novo_controlador(TRIALS)
-controlador._start_pause_phase(30.0, "PAUSA", lambda: None)
+fim_pausa = []
+controlador._start_pause_phase(30.0, "PAUSA", lambda: fim_pausa.append(1))
 assert controlador._pause_skip is False
 controlador.skip()
-assert controlador._pause_skip is True and controlador._trial_index == 0
-assert controlador._pause_on_end is not None, "skip nao pode cancelar a pausa"
+# skip() aplica o ESPACO na hora (`_pause_tick`): a pausa SEM confirmacao
+# termina pelo caminho normal (on_end), sem marcar cancelamento de trial.
+assert fim_pausa == [1], "skip devia encerrar a pausa pelo on_end"
+assert controlador._trial_index == 0
+assert p.CODE_TRIAL_CANCEL not in controlador.codigos()
+
+# 4f) (01/12/2026) cancelar entra na contagem 5-4-3-2-1 ANTES do proximo trial
+controlador, janela, state = novo_controlador(TRIALS, contagem_retomada=5)
+controlador._run_trial(0)
+controlador.agendado.clear()
+janela.mostrados.clear()
+controlador.cancel_trial()
+assert controlador._retomando, "faltou a contagem de retomada"
+assert controlador._trial_index == 0, "o proximo trial nao pode comecar ja'"
+assert "msg" in janela.mostrados, janela.mostrados   # "volte a posicao neutra"
+for _delay, fn in sorted(controlador.agendado, key=lambda x: x[0])[:-1]:
+    fn()
+assert janela.mostrados.count("contagem") == 5, janela.mostrados
+antes = len(controlador.eventos)
+controlador._ultima_acao.clear()           # tecla nova: testa o _retomando,
+                                           # nao o anti-repeticao de 0,35 s
+controlador.cancel_trial()                 # C durante a contagem: ignorado
+assert len(controlador.eventos) == antes, "C na contagem cancelou de novo"
+ultimo = max(controlador.agendado, key=lambda x: x[0])
+assert ultimo[0] == 1500 + 5 * 1000, ultimo[0]
+ultimo[1]()                                # fim da contagem -> trial 2
+assert not controlador._retomando and controlador._trial_index == 1
+
+# 4g) cancelar na PRATICA usa a lista da pratica (antes: a lista da sessao)
+controlador, janela, state = novo_controlador(TRIALS)
+controlador._pratica = True
+controlador._active_trials = [TRIALS[3]]   # 1 trial de pratica
+fim_pratica = []
+controlador._end_practice = lambda: fim_pratica.append(1)
+controlador._run_trial(0)
+controlador.cancel_trial()
+assert controlador.evento(p.CODE_TRIAL_CANCEL)["condicao"] == "bola_direita"
+assert fim_pratica == [1], "cancelar a ultima da pratica encerra a pratica"
+assert not controlador._finished, "cancelar na pratica encerrou a SESSAO"
 
 
 # =============================================================================
@@ -332,7 +373,8 @@ controlador = _ControladorPoll(
             "pausa_bloco_sec": 0.0, "contagem": 0, "olhos_abertos": 0.0,
             "olhos_fechados": 0.0, "repouso_ativo": 0.0, "preparacao": False,
             "priming_dir": "", "salvar_priming": False,
-            "on_session_start": None, "hotkeys": fila_paradigma})
+            "on_session_start": None, "hotkeys": fila_paradigma,
+            "contagem_retomada": 0})   # contagem tem teste proprio (4f)
 controlador._run_trial(0)
 fila_paradigma.put("pular")                      # ESPACO: sem pausa -> nada
 controlador._poll_hotkeys()
@@ -353,7 +395,8 @@ tracking = p.TrackingThread(p.SharedState(), p.ImuReceiver(4210),
                             with_kinect=True, aux_indices=("0",),
                             show_window=False)
 assert tracking.show_window is False and tracking.mode == "kinect"
-assert p.TrackingThread.__init__.__defaults__[-1] is True, \
+assert __import__("inspect").signature(p.TrackingThread.__init__) \
+    .parameters["show_window"].default is True, \
     "o padrao tem de continuar MOSTRANDO a janela"
 
 # 7a) `_fechar_janelas_kinect` e' no-op quando nao ha' janela nem cv2
@@ -368,7 +411,7 @@ assert isinstance(p.ExperimenterPanel, type)
 assert callable(p.ExperimenterPanel.set_status)
 
 # 7c) o codigo 796 e os controles estao documentados no cabecalho do paradigma
-texto = open("eeg_motor_paradigm.py", encoding="utf-8").read()
+texto = open(p.__file__, encoding="utf-8").read()
 assert "796 = TRIAL CANCELADO" in texto
 assert "CONTROLE DA SESSAO" in texto
 for opcao in ("--sem-janela-tracking", "--sem-hotkeys",

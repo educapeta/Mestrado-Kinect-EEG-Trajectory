@@ -10,6 +10,7 @@
 |---|---|---|---|
 | Organizar biblioteca Citavi → `docs/literature/` | Claude | — | 01/12/2026 |
 | Teste de aquisição do protocolo 4x4x4x2 (vídeo + ATHENA + palma) | DeepSeek/usuário | main | 01/12/2026 |
+| Correções do paradigma pós-teste (bipes de fim, contagem de retomada, baseline OA→OF, impedância com nomes) — **aplicado, falta validar na bancada** | Claude | `claude/correcoes-paradigma-0112` | 01/12/2026 |
 
 ## Resumo em uma frase
 
@@ -29,7 +30,7 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 | Gate ATHENA de lateralidade | pares válidos 23% → 77%; 0 swaps; 73/73 checks | `docs/validation/LATERALIDADE_ATHENA_20261130.md` |
 | Preflight de aquisição (30/11) | aux0 1,70 px; aux1 1,32 px; Kinect 41,6 fps | `docs/validation/MULTICAM_PARADIGM_20261130.md` |
 | Gravação de vídeo no trial | Kinect RGB + aux0/aux1 + timestamps; meta lido pelo `handmvnet_video_process` (teste local OK) | `docs/guias/RUNBOOK_AQUISICAO_4X4X4X2.md` |
-| Pausa entre blocos | indeterminada até ESPAÇO (`--pausa-bloco-sec 0`), sem contagem | `src/mestradopy/core/eeg_motor_paradigm.py` |
+| Pausa entre blocos | indeterminada até ESPAÇO (`--pausa-bloco-sec 0`); depois do ESPAÇO, contagem 5-4-3-2-1 (01/12, falta validar na bancada) | `src/mestradopy/core/eeg_motor_paradigm.py` |
 | Fase de sincronização | 3 palmas (785; EEG+vídeo+IMU); analisador criado, **ainda não validado em sessão** | `src/mestradopy/tools/analisa_sincronia_palma.py` |
 | Sessão teste 01/12 (3 eletrodos) | 100 trials; 3 vídeos; par aux0/aux1 **45%** na ME; 31/100 trials com par <20%; enquadramento/oclusão; palma no vídeo ±31 ms | `docs/validation/SESSAO_TESTE_3ELETRODOS_20261201.md` |
 | IMUs das duas mãos (01/12) | portas 4210=direita / 4211=esquerda; ~54–62 Hz; jitter 6–8 ms; idade <0,02 s; ambos recebendo | `tools/teste_imu_dois_esp32.py` + `tools/diagnostico_hotspot.py` |
@@ -76,6 +77,10 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 15. Investigar o IMU na palma: o vídeo alinhou ±31 ms ao marcador, mas o pico
     de |acc| escolhido ficou +610/+719 ms; não usar o IMU como sincronismo até
     entender montagem/eixo/transiente.
+16. Validar na bancada as correções de 01/12 do paradigma: bipe grave no fim da
+    ME/MI, contagem 5-4-3-2-1 após a pausa entre blocos e após C, baseline
+    OA→OF sem repouso ativo, painel de impedância com nomes (conferir que
+    Cz = Ch16 na montagem do g.Nautilus) e `--canais-ativos C3,Cz,C4`.
 
 ## Próximos passos (ordem sugerida)
 

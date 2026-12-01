@@ -11138,3 +11138,87 @@ ITEM 235 (01/12/2026) [DeepSeek] - SESSAO TESTE 3 ELETRODOS: CAMERAS/ENQUADRAMEN
   excluir/flagrar trials com par<50 para treino de pose; logar n_det_aux,
   rejeicoes ATHENA e reprojecao na proxima sessao.
 - Relatorio: docs/validation/SESSAO_TESTE_3ELETRODOS_20261201.md.
+
+================================================================================
+ITEM 236 (01/12/2026) [Claude] - Correções do paradigma após teste de bancada com 3 eletrodos
+================================================================================
+Branch: claude/correcoes-paradigma-0112. Arquivo central:
+src/mestradopy/core/eeg_motor_paradigm.py.
+
+(a) CONTADOR "0/100 ... 8/100" E VOLTA A ZERO
+PROBLEMA: na bancada o painel contou 0/100 -> 8/100 e depois "reiniciou"; a
+  impressao era de que a sessao real tinha andado 8 trials e voltado a zero.
+  Depois da pratica o painel ficava parado em "trial 8/100" durante o baseline.
+EVIDENCIA: gravacao_MEMI_S01_s1_20261201_151734_..._eventos.json tem 8 trials
+  com pratica=1 (8x codigo 789, 2 por condicao 811-814): os 8 primeiros eram a
+  PRATICA, contada contra o total da sessao.
+CAUSA RAIZ: `_end_practice` nao zerava `_trial_index` nem o painel.
+SOLUCAO: `_end_practice` zera `_trial_index` e chama
+  `show_trial_progress(0, len(trials))` antes do baseline.
+
+(b) IMPEDANCIA SEM VALOR E SEM NOME DE ELETRODO
+PROBLEMA: painel de impedancia todo em "---"; Cz/C3/C4 nao apareciam.
+EVIDENCIA: relato da bancada (3 eletrodos); o g.Nautilus devolve -10 (nao
+  medido) nas primeiras leituras de get_impedance.
+CAUSA RAIZ: o ImpedanceMonitor fazia UMA leitura so' (medida unica, antes do
+  stream) e aceitava o -10; a tabela so' mostrava Ch01..Ch32, sem nome 10-20.
+SOLUCAO: leitura em loop ate' chegar valor valido (IMPEDANCE_READ_SEC = 6 s,
+  como o relatorio --impedancia ja' fazia); rotulos NAUTILUS32_LABELS
+  (C3=Ch15, Cz=Ch16, C4=Ch17 -- CONFERIR com a montagem do g.Nautilus);
+  --canais-ativos (nomes ou numeros) faz so' os eletrodos montados entrarem no
+  veredito "TODOS OK"; --rotulos-canais sobrescreve os nomes. O painel avisa
+  que a medida e' feita ao abrir o programa, com o stream parado.
+
+(c) BASELINE
+PROBLEMA: ordem OF -> OA e 1 min de repouso ativo de pouco valor.
+EVIDENCIA/REFERENCIA: BCI Competition IV 2a/2b (2 min OA + 1 min OF, nessa
+  ordem) e Dreyer 2023 (3 + 3 min OA -> OF).
+SOLUCAO (decisao do usuario, linha em docs/DECISOES.md): OA -> OF, 2 + 2 min;
+  BASELINE_REST_SEC = 0 (repouso ativo so' com --repouso-ativo > 0). Tela de
+  instrucao e docstring atualizadas.
+
+(d) BIPES DE FIM
+PROBLEMA: o participante nao tinha aviso sonoro do fim do hold da ME nem do
+  fim da imaginacao da MI.
+SOLUCAO: bipe grave 660 Hz/200 ms (FIM_FASE_BEEP_HZ, o mesmo do fim de etapa
+  do baseline) em `_end_me` e `_end_mi`; --sem-bipe-fim desliga.
+
+(e) CONTAGEM DE RETOMADA
+PROBLEMA: depois do ESPACO que encerra a pausa entre blocos, e depois de
+  cancelar um trial (C), o cue seguinte vinha sem dar tempo de voltar a
+  postura neutra.
+SOLUCAO: `_contagem_retomada` (5-4-3-2-1, --contagem-retomada, 0 desliga) nos
+  dois casos; durante a contagem `_retomando` = True e o C e' ignorado (nao
+  cancela de novo).
+
+(f) BUG DO C NA PRATICA
+PROBLEMA/CAUSA RAIZ: `cancel_trial` usava sempre a lista da SESSAO
+  (cfg["trials"]): na pratica o C registrava a condicao errada, podia chamar
+  `_finish` ou abrir pausa de bloco.
+SOLUCAO: usa `_active_trials` quando existe; na pratica o ultimo C chama
+  `_end_practice` e nao ha' pausa de bloco.
+
+TESTES (.venv 3.11.9, PYTHONPATH do AGENTS.md):
+- py_compile do paradigma: OK.
+- test_baseline_instrucoes: BASELINE_INSTRUCOES_OK. Falhava ANTES da mudanca
+  (pre-existente): a fase de palmas (ITEM das palmas) toca bipes de 880 Hz
+  depois da ultima etapa; o teste agora desliga sync_palma (palmas tem teste
+  proprio).
+- test_paradigm_abort: PARADIGM_ABORT_OK 8/8. Antes falhava por
+  `show_trial_progress(pratica=)` na janela falsa. Ajustes: anti-repeticao de
+  0,35 s entre dois C seguidos (limpa `_ultima_acao`), skip() que aplica o
+  ESPACO na hora, contagem_retomada=0 no teste de hotkeys, open(p.__file__)
+  em vez de caminho relativo e default de show_window lido pelo nome
+  (pre-existentes).
+- test_paradigm_protocol: PARADIGM_OK 11/11.
+- test_pausa_confirmacao: PAUSA_CONFIRMACAO_OK. Ajustes: sem tick extra apos
+  o skip() (que ja' confirma) e open(p.__file__) (pre-existente).
+- test_parada_threads: PARADA_THREADS_OK 5/5.
+- test_paradigm_melhorias: FALHA PRE-EXISTENTE (igual antes da mudanca):
+  "pratica nao cobre as 6" -- o teste ainda espera 6 condicoes; o protocolo
+  atual tem 4. Nao corrigido aqui.
+- Fumaca --source generator NAO rodada: mesmo com --sem-preparacao e
+  --sem-instrucoes o baseline espera ESPACO e a pausa entre blocos exige ESPACO
+  de confirmacao (precisa de tela/interacao).
+PENDENTE: conferir na touca a ordem NAUTILUS32_LABELS; fumaca interativa com
+  --canais-ativos C3,Cz,C4; atualizar test_paradigm_melhorias para 4 condicoes.

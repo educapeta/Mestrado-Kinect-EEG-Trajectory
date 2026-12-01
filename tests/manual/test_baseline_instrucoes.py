@@ -9,9 +9,10 @@ Semantica (e' o que este teste trava):
 
 1. antes do baseline aparece uma TELA DE INSTRUCAO (texto `BASELINE_INSTRUCAO`)
    e NADA do baseline comeca ate' o ESPACO;
-2. ordem das etapas: olhos FECHADOS -> olhos ABERTOS -> repouso ativo
-   (antes era ABERTOS -> FECHADOS);
-3. cada etapa emite o seu marcador na ORDEM (277, 276, 784) e tem UM bip de
+2. ordem das etapas (01/12/2026): olhos ABERTOS -> olhos FECHADOS
+   [-> repouso ativo, so' se `--repouso-ativo` > 0; padrao 0]
+   (de 21/10 a 01/12 era FECHADOS -> ABERTOS);
+3. cada etapa emite o seu marcador na ORDEM (276, 277, 784) e tem UM bip de
    INICIO (880 Hz) e UM bip de FIM (660 Hz);
 4. entre o bip de fim e o inicio da proxima etapa ha' `BASELINE_GAP_SEC`;
 5. o ESPACO durante uma etapa ENCURTA (mesmo comportamento cronometrado de
@@ -143,6 +144,9 @@ def novo_baseline(olhos_fechados=120.0, olhos_abertos=120.0,
                 "olhos_abertos": olhos_abertos,
                 "repouso_ativo": repouso_ativo, "preparacao": preparacao,
                 "priming_dir": "", "salvar_priming": False,
+                # as palmas (bipes de 880 Hz) tem teste proprio; aqui o fim
+                # do baseline vai direto para a origem
+                "sync_palma": False,
                 "on_session_start": None})
     return controlador, janela
 
@@ -174,14 +178,14 @@ try:
     assert controlador._tick is not None, "a tela nao espera o ESPACO"
 
     # =====================================================================
-    # 2) ESPACO inicia a PRIMEIRA etapa = olhos FECHADOS, com bip de INICIO
+    # 2) ESPACO inicia a PRIMEIRA etapa = olhos ABERTOS, com bip de INICIO
     # =====================================================================
     controlador.skip()                     # ESPACO do experimentador
     controlador.roda_tick(0.0)
     codigos = controlador.codigos()
-    assert codigos == [p.CODE_SESSION, p.CODE_EYES_CLOSED], codigos
+    assert codigos == [p.CODE_SESSION, p.CODE_EYES_OPEN], codigos
     assert BEEPS == [(p.BASELINE_BEEP_INICIO_HZ, p.BASELINE_BEEP_MS)], BEEPS
-    assert "FECHADOS" in janela.ultima.upper(), janela.ultima
+    assert "ABERTOS" in janela.ultima.upper(), janela.ultima
     assert "BIP" in janela.ultima.upper(), janela.ultima
     # a tela de etapa NAO e' a de confirmacao: o baseline continua sozinho
     assert controlador._pause_confirmar is False
@@ -189,26 +193,27 @@ try:
 
     # =====================================================================
     # 3) Fim dos 120 s -> bip de FIM (660 Hz) -> espera -> proxima etapa =
-    #    ABERTOS (a ordem FECHADOS -> ABERTOS e' o que o experimentador pediu)
+    #    FECHADOS (ordem ABERTOS -> FECHADOS decidida em 01/12/2026)
     # =====================================================================
     BEEPS.clear()
     fim = (p.BASELINE_BEEP_FIM_HZ, p.BASELINE_BEEP_MS)
     inicio = (p.BASELINE_BEEP_INICIO_HZ, p.BASELINE_BEEP_MS)
     controlador.roda_ate(lambda: fim in BEEPS)
-    assert p.CODE_EYES_OPEN not in controlador.codigos(), \
+    assert p.CODE_EYES_CLOSED not in controlador.codigos(), \
         "a proxima etapa comecou ANTES de tocar o bip de fim"
     # houve a espera `BASELINE_GAP_SEC` entre o bip de fim e o inicio da proxima
     assert controlador._delay_ms == p.BASELINE_GAP_SEC * 1000, \
         controlador._delay_ms
     controlador.roda_tick(0.0)             # fim da espera -> proxima etapa
     assert controlador.codigos() == [
-        p.CODE_SESSION, p.CODE_EYES_CLOSED, p.CODE_EYES_OPEN], \
+        p.CODE_SESSION, p.CODE_EYES_OPEN, p.CODE_EYES_CLOSED], \
         controlador.codigos()
     assert BEEPS[-1] == inicio, BEEPS
-    assert "ABERTOS" in janela.ultima.upper(), janela.ultima
+    assert "FECHADOS" in janela.ultima.upper(), janela.ultima
 
     # =====================================================================
-    # 4) ABERTOS -> repouso ATIVO -> terminou: chama a origem (sem hardware)
+    # 4) FECHADOS -> repouso ATIVO (ligado explicitamente neste teste) ->
+    #    terminou: chama a origem (sem hardware)
     # =====================================================================
     BEEPS.clear()
     controlador.roda_ate(lambda: p.CODE_BASELINE_REST in controlador.codigos())
@@ -229,14 +234,14 @@ try:
     BEEPS.clear()
     controlador._begin_session()
     controlador.skip()
-    controlador.roda_tick(0.0)             # etapa FECHADOS comecou
+    controlador.roda_tick(0.0)             # etapa ABERTOS comecou
     controlador.roda_tick(3.0)             # 3 s de 120 s
     BEEPS.clear()
     controlador.skip()                     # ESPACO encurta
     controlador.roda_tick(0.0)             # encerra a etapa (bip de fim)
     assert (p.BASELINE_BEEP_FIM_HZ, p.BASELINE_BEEP_MS) in BEEPS, BEEPS
     controlador.roda_tick(0.0)             # espera do gap -> proxima etapa
-    assert p.CODE_EYES_OPEN in controlador.codigos(), \
+    assert p.CODE_EYES_CLOSED in controlador.codigos(), \
         "o ESPACO nao encurtou a etapa do baseline"
     assert BEEPS[-1] == (p.BASELINE_BEEP_INICIO_HZ, p.BASELINE_BEEP_MS), BEEPS
 
@@ -251,10 +256,31 @@ try:
     assert p.BASELINE_BEEP_INICIO_HZ != p.BASELINE_BEEP_FIM_HZ, \
         "inicio e fim com o mesmo tom: o participante nao distingue"
     assert p.BASELINE_GAP_SEC > 0, p.BASELINE_GAP_SEC
+    # padrao de 01/12/2026: 2 min + 2 min, repouso ativo desligado, e a tela
+    # anuncia ABERTOS antes de FECHADOS
+    assert p.BASELINE_EYES_OPEN_SEC == 120.0 and \
+        p.BASELINE_EYES_CLOSED_SEC == 120.0
+    assert p.BASELINE_REST_SEC == 0.0, p.BASELINE_REST_SEC
+    assert instr.upper().index("ABERTOS") < instr.upper().index("FECHADOS"), \
+        instr
+    assert "REPOUSO ATIVO" not in instr.upper(), instr
+
+    # 7) Padrao (sem repouso ativo): FECHADOS e' a ultima etapa -> origem
+    controlador, janela = novo_baseline(repouso_ativo=p.BASELINE_REST_SEC)
+    controlador._begin_session()
+    controlador.skip()
+    controlador.roda_tick(0.0)
+    controlador.roda_ate(lambda: controlador.origem_chamada == 1, limite_s=400)
+    assert p.CODE_BASELINE_REST not in controlador.codigos(), \
+        controlador.codigos()
+    assert controlador.codigos()[-2:] == [p.CODE_EYES_OPEN,
+                                          p.CODE_EYES_CLOSED], \
+        controlador.codigos()
 finally:
     p.time = _time_real
 
 print("BASELINE_INSTRUCOES_OK",
-      "instrucao antes de comecar (ESPAÇO) | ordem FECHADOS->ABERTOS->repouso "
+      "instrucao antes de comecar (ESPAÇO) | ordem ABERTOS->FECHADOS (repouso "
+      "ativo so' se pedido) "
       "| bip de INICIO (880) e FIM (660) em cada etapa | ESPACO encurta | "
-      "marcadores 277/276/784 na ordem | segue para a origem")
+      "marcadores 276/277 na ordem | segue para a origem")

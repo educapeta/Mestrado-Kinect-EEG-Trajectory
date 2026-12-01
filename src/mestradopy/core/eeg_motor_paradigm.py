@@ -8,10 +8,12 @@ Programa 1 (gravacao offline). Um UNICO processo integra:
      [PREPARACAO ~10 min: EEG, calibracao do Kinect e teste de sinal; ESPACO
       inicia] -> [INSTRUCAO: slides + demo dos simbolos + --trials-teste
       trials de PRATICA (padrao 8; 789 + pratica=1; --sem-instrucoes pula)] ->
-      [BASELINE 5 min: TELA DE INSTRUCAO (ESPAÇO inicia) + 2 min olhos
-      FECHADOS, 2 min olhos ABERTOS, 1 min repouso ativo; BIP no INICIO e no
-      FIM de cada etapa] -> calibracao de origem (10 s) -> contagem ->
-      [4 BLOCOS de 25 trials; pausa de 3-5 min entre eles] -> encerramento.
+      [BASELINE 4 min: TELA DE INSTRUCAO (ESPAÇO inicia) + 2 min olhos
+      ABERTOS, 2 min olhos FECHADOS (ordem de 01/12/2026; repouso ativo so'
+      com --repouso-ativo > 0); BIP no INICIO e no FIM de cada etapa] ->
+      3 palmas de sincronizacao -> calibracao de origem (10 s) -> contagem ->
+      [4 BLOCOS de 25 trials; pausa entre eles + ESPACO + contagem 5-4-3-2-1]
+      -> encerramento. Cancelar um trial (C) tambem passa pela contagem.
      SESSAO: 100 trials = 25 por classe x 4 classes. Cada participante faz
      2 sessoes (`--sessao {1,2}`) = 200 trials/participante; a sessao vai no
      JSON de metadados e no nome dos arquivos (gravacao_MEMI_<P>_s<N>_...).
@@ -19,10 +21,12 @@ Programa 1 (gravacao offline). Um UNICO processo integra:
        ME 4 s (cue no onset: garrafa a DIREITA ou bola a ESQUERDA da mesa +
          simbolo da MAO esquerda/direita; o participante EXECUTA
          alcance/preensao/hold)
+         [BIPE GRAVE (660 Hz) no FIM do hold da ME -- 01/12/2026]
        PAUSA 4 s (solta o objeto e descansa a mao; tela neutra)
        MI 4 s (BIPE sonoro no onset + tela neutra "AGORA IMAGINE";
          --mi-desenho pulsa o texto e --mi-auto-onset inicia o timer no onset
          do movimento -- ambos opt-in)
+         [BIPE GRAVE (660 Hz) no FIM da MI -- 01/12/2026; --sem-bipe-fim]
        PAUSA 2 s (relaxa antes do proximo trial)
      Condicoes: 2 objetos x 2 maos = 4 (811 garrafa+direita, 812
      garrafa+esquerda, 813 bola+direita, 814 bola+esquerda). `caneta` saiu
@@ -243,7 +247,9 @@ PAUSE_SKIP_HINT = "(ESPACO encurta a contagem)"
 PAUSE_CONFIRM_DWELL_SEC = 0.4
 BASELINE_EYES_OPEN_SEC = 120.0    # baseline: 2 min olhos abertos
 BASELINE_EYES_CLOSED_SEC = 120.0  # baseline: 2 min olhos fechados
-BASELINE_REST_SEC = 60.0          # baseline: 1 min repouso ativo
+BASELINE_REST_SEC = 0.0           # baseline: repouso ativo DESLIGADO (01/12/2026;
+                                  # --repouso-ativo 60 religa). As pausas de 4 s e
+                                  # 2 s de cada trial ja' dao a referencia de repouso.
 
 SLOWMO_SPEED = 0.5                # camera lenta (LEGADO: so' com --video-real)
 SLOWMO_CAPTURE_FPS = 30.0         # taxa de captura dos quadros do video
@@ -324,6 +330,25 @@ BASELINE_BEEP_INICIO_HZ = 880
 BASELINE_BEEP_FIM_HZ = 660
 BASELINE_BEEP_MS = 200
 BASELINE_GAP_SEC = 0.6          # pausa entre o BIP de fim e o inicio da proxima
+#: Bipe de FIM de fase (pedido do usuario em 01/12/2026): toca no fim do hold
+#: da ME e no fim da imaginacao da MI. Tom mais grave que o de inicio (880 Hz),
+#: o mesmo do fim de etapa do baseline. `--sem-bipe-fim` desliga.
+FIM_FASE_BEEP_HZ = 660
+FIM_FASE_BEEP_MS = 200
+#: Contagem 5-4-3-2-1 antes de RETOMAR os trials (pedido de 01/12/2026):
+#: depois do ESPACO que encerra a pausa entre blocos e depois de cancelar um
+#: trial (C). Da' tempo ao participante de voltar a postura neutra.
+RETOMADA_CONTAGEM_SEC = 5
+#: Rotulos 10-20 da touca de 32 canais do g.Nautilus (ordem dos canais do
+#: aparelho; C3 = Ch15, Cz = Ch16, C4 = Ch17). CONFERIR com a montagem
+#: configurada no g.Nautilus/g.Recorder; `--rotulos-canais` sobrescreve.
+NAUTILUS32_LABELS = (
+    "FP1", "FP2", "AF3", "AF4", "F7", "F3", "Fz", "F4", "F8", "FC5", "FC1",
+    "FC2", "FC6", "T7", "C3", "Cz", "C4", "CP5", "CP1", "CP2", "CP6", "P7",
+    "P3", "Pz", "P4", "P8", "PO7", "PO3", "PO4", "PO8", "O1", "O2")
+#: Leitura da impedancia na preparacao: o g.Nautilus devolve -10 (nao
+#: medido) nas primeiras leituras; le em loop ate' chegar valor valido.
+IMPEDANCE_READ_SEC = 6.0
 #: Fase de sincronizacao EEG<->video: 3 palmas guiadas por BIPE. Cada BIPE
 #: emite um marcador 785 no EEG; a palma correspondente aparece no Kinect e
 #: nas auxiliares. Serve para medir o offset real entre os arquivos.
@@ -331,10 +356,10 @@ SYNC_PALMA_COUNT = 3
 SYNC_PALMA_DELAY_SEC = 2.0
 SYNC_PALMA_INTERVAL_SEC = 2.0
 BASELINE_INSTRUCAO = (
-    "A SEGUIR: CALIBRAÇÃO DE OLHOS FECHADOS E DEPOIS ABERTOS.\n\n"
+    "A SEGUIR: CALIBRAÇÃO DE OLHOS ABERTOS E DEPOIS FECHADOS.\n\n"
     "Quando clicar ESPAÇO vamos começar.\n\n"
     "O BIP indicará o INÍCIO e o FINAL de cada etapa: 2 min de olhos "
-    "FECHADOS e depois 2 min de olhos ABERTOS (+ 1 min de repouso ativo).\n\n"
+    "ABERTOS (olhando o ponto) e depois 2 min de olhos FECHADOS.\n\n"
     "ESPAÇO para começar")
 MI_TEXTO = "AGORA IMAGINE"
 ITI_MIN_SEC = 0.0          # sem ITI: o repouso do proximo trial e' a pausa
@@ -4012,6 +4037,8 @@ class _ParadigmController(QObject):
         self._aborting = False
         #: True durante os trials de PRATICA (instrucoes; ver _start_practice).
         self._pratica = False
+        #: True durante a contagem 5-4-3-2-1 de retomada (C fica ignorado).
+        self._retomando = False
         #: Lista ativa de trials: a pratica tem a propria; None = sessao real.
         self._active_trials = None
         #: --mi-desenho: pulsa o cue durante a MI (apagada no _end_mi/stop).
@@ -4149,6 +4176,11 @@ class _ParadigmController(QObject):
             print("[paradigma] C ignorado: espera/pausa em andamento "
                   "(use ESPACO para continuar)", flush=True)
             return
+        if getattr(self, "_retomando", False):
+            # Contagem 5-4-3-2-1 em andamento: nao ha' trial para cancelar.
+            print("[paradigma] C ignorado: contagem de retomada em andamento",
+                  flush=True)
+            return
         trial = self._trial_index
         # Mata TUDO o que estava agendado para o trial atual (fim da ME, video,
         # fim da MI...) antes de comecar o proximo: sem isso o fim da MI antiga
@@ -4159,23 +4191,33 @@ class _ParadigmController(QObject):
         self._pause_esperando = False
         self._state.clear_video()
         self._state.set_phase(PHASE_IDLE, cue="")
-        total = len(self._cfg["trials"])
-        condicao = (self._cfg["trials"][trial]["condicao"]
-                    if 0 <= trial < total else "")
+        # Na PRATICA a lista e' a da pratica (antes usava sempre a da sessao:
+        # o C na pratica pulava para o indice da lista REAL de 100 trials).
+        lista = (self._active_trials if self._active_trials is not None
+                 else self._cfg["trials"])
+        total = len(lista)
+        condicao = (lista[trial]["condicao"] if 0 <= trial < total else "")
         self._emit(CODE_TRIAL_CANCEL, trial=trial + 1, condicao=condicao,
                    bloco=self._bloco + 1)
-        print(f"[paradigma] trial {trial + 1}/{total} CANCELADO pelo "
+        rotulo = "PRATICA " if self._pratica else ""
+        print(f"[paradigma] {rotulo}trial {trial + 1}/{total} CANCELADO pelo "
               f"experimentador ({condicao}) -> seguindo para o proximo",
               flush=True)
         proximo = trial + 1
         if proximo >= total:
-            self._finish()
+            if self._pratica:
+                self._end_practice()
+            else:
+                self._finish()
             return
-        # Mesma regra do fim normal da trial: ao fechar o bloco, a pausa entra.
-        if proximo % self._cfg["trials_por_bloco"] == 0:
+        # Mesma regra do fim normal da trial: ao fechar o bloco, a pausa entra
+        # (a pausa ja' tem a contagem depois do ESPACO).
+        if (not self._pratica
+                and proximo % self._cfg["trials_por_bloco"] == 0):
             self._end_block(proximo)
         else:
-            self._run_trial(proximo)
+            self._contagem_retomada(lambda: self._run_trial(proximo),
+                                    "TRIAL CANCELADO")
 
     def abort(self):
         """ESC/Ctrl+C: ABORTA a sessao e sai -- com saida GARANTIDA.
@@ -4420,10 +4462,12 @@ class _ParadigmController(QObject):
             texto = "(medindo impedancias...)"
         veredito = ""
         if valores:
-            bons = sum(1 for v in valores
-                       if v is not None and 0 <= v <= IMPEDANCE_LIMIT_KOHM)
-            marca = "TODOS OK" if bons == len(valores) else "VER ELETRODOS"
-            veredito = (f"ELETRODOS: {bons}/{len(valores)} BONS "
+            ativos = _indices_ativos(len(valores))
+            bons = sum(1 for i in ativos
+                       if valores[i] is not None
+                       and 0 <= valores[i] <= IMPEDANCE_LIMIT_KOHM)
+            marca = "TODOS OK" if bons == len(ativos) else "VER ELETRODOS"
+            veredito = (f"ELETRODOS: {bons}/{len(ativos)} BONS "
                         f"({marca}, <= {IMPEDANCE_LIMIT_KOHM:g} kOhm)\n\n")
         rotulo_sessao = (f"SESSAO {self._cfg['sessao']} de "
                          f"{self._cfg.get('sessoes', SESSIONS)}\n\n"
@@ -4431,7 +4475,9 @@ class _ParadigmController(QObject):
         self._window.show_message(
             rotulo_sessao +
             "PREPARACAO\n\n"
-            "1) Eletrodos / impedancia (abaixo)\n"
+            "1) Eletrodos / impedancia (abaixo; medida ao abrir o programa,\n"
+            "   com o stream parado -- para medir de novo, feche e reabra ou\n"
+            "   use --impedancia)\n"
             "2) Instrucoes + pratica\n"
             "3) Calibracao do Kinect\n"
             "4) Teste de sinal\n\n"
@@ -4503,6 +4549,11 @@ class _ParadigmController(QObject):
         self._pratica = False
         self._active_trials = None
         self._bloco = 0
+        # Zera o contador: sem isto o painel mostrava "trial 8/100" durante
+        # todo o baseline (relato de 01/12/2026) e parecia que a sessao real
+        # tinha andado 8 trials e voltado a zero.
+        self._trial_index = 0
+        self._window.show_trial_progress(0, len(self._cfg["trials"]))
         print("[paradigma] pratica concluida", flush=True)
         self._espaco_avanca(
             self._begin_session,
@@ -4530,7 +4581,7 @@ class _ParadigmController(QObject):
         self._schedule(150, self._espaco_tick)
 
     def _begin_session(self):
-        """Baseline (olhos FECHADOS, ABERTOS e repouso ativo) -> origem."""
+        """Baseline (olhos ABERTOS e depois FECHADOS) -> palmas -> origem."""
         callback = self._cfg.get("on_session_start")
         if callback is not None:
             try:
@@ -4569,21 +4620,23 @@ class _ParadigmController(QObject):
     def _preparar_baseline(self):
         """Monta e inicia as etapas do baseline.
 
-        Ordem pedida pelo experimentador em 21/10/2026: olhos FECHADOS e
-        DEPOIS olhos ABERTOS (antes era ABERTOS -> FECHADOS); a tela de
-        `BASELINE_INSTRUCAO` anuncia exatamente esta ordem. Cada etapa tem um
-        BIP no inicio e outro no fim (ver `_run_next_baseline`).
+        Ordem (01/12/2026, decidida com o usuario): olhos ABERTOS e DEPOIS
+        olhos FECHADOS, 2 min cada -- a mesma ordem do BCI Competition IV
+        2a/2b e de Dreyer 2023. (De 21/10 a 01/12 era FECHADOS -> ABERTOS.)
+        A tela de `BASELINE_INSTRUCAO` anuncia exatamente esta ordem. Cada
+        etapa tem um BIP no inicio e outro no fim (ver `_run_next_baseline`).
+        O repouso ativo saiu do padrao (BASELINE_REST_SEC = 0).
         """
         cfg = self._cfg
         self._baseline_steps = []
-        if cfg["olhos_fechados"] > 0:
-            self._baseline_steps.append(
-                ("olhos FECHADOS (relaxe, sem dormir)",
-                 CODE_EYES_CLOSED, cfg["olhos_fechados"]))
         if cfg["olhos_abertos"] > 0:
             self._baseline_steps.append(
                 ("olhos ABERTOS (olhe o ponto de fixacao)",
                  CODE_EYES_OPEN, cfg["olhos_abertos"]))
+        if cfg["olhos_fechados"] > 0:
+            self._baseline_steps.append(
+                ("olhos FECHADOS (relaxe, sem dormir)",
+                 CODE_EYES_CLOSED, cfg["olhos_fechados"]))
         if cfg["repouso_ativo"] > 0:
             self._baseline_steps.append(
                 ("repouso ATIVO (maos na posicao inicial)",
@@ -4750,6 +4803,9 @@ class _ParadigmController(QObject):
         no caminho legado (`--video-real`).
         """
         self._emit(CODE_ME_END)
+        if self._cfg.get("bipe_fim", True):
+            # Fim do hold da ME (01/12/2026): tom grave = "acabou, solte".
+            _beep_async(FIM_FASE_BEEP_HZ, FIM_FASE_BEEP_MS)
         if self._cfg.get("video_real", False):
             self._start_video_pause_legado()
         elif self._cfg.get("animacao_me", False):
@@ -5021,6 +5077,9 @@ class _ParadigmController(QObject):
         cfg = self._cfg
         self._mi_pulse_active = False
         self._emit(CODE_MI_END)
+        if cfg.get("bipe_fim", True):
+            # Fim da imaginacao (01/12/2026): mesmo tom grave do fim da ME.
+            _beep_async(FIM_FASE_BEEP_HZ, FIM_FASE_BEEP_MS)
         # Emit MI animation end event if animation was running
         if hasattr(self, "_mi_anim_deadline") and self._mi_anim_deadline > 0:
             lista = (self._active_trials if self._active_trials is not None
@@ -5098,7 +5157,40 @@ class _ParadigmController(QObject):
         print(f"[paradigma] pausa encerrada por ESPACO: {contagem:.1f} s de "
               f"contagem + {espera:.1f} s de espera pela confirmacao",
               flush=True)
-        self._start_block(index // self._cfg["trials_por_bloco"])
+        bloco = index // self._cfg["trials_por_bloco"]
+        self._contagem_retomada(lambda: self._start_block(bloco),
+                                f"BLOCO {bloco + 1} de {self._cfg['blocos']}")
+
+    def _contagem_retomada(self, callback, titulo=""):
+        """Contagem 5-4-3-2-1 antes de RETOMAR os trials (01/12/2026).
+
+        Usada depois do ESPACO que encerra a pausa entre blocos e depois de
+        cancelar um trial (C): o participante volta a postura neutra antes do
+        proximo cue. Durante a contagem o C e' ignorado (`_retomando`), para
+        nao cancelar de novo o trial que acabou de ser cancelado.
+        """
+        n = int(self._cfg.get("contagem_retomada", RETOMADA_CONTAGEM_SEC))
+        if n <= 0:
+            callback()
+            return
+        self._retomando = True
+        self._state.set_phase(PHASE_IDLE, cue="")
+        texto = (f"{titulo}\n\n" if titulo else "") + (
+            "Volte as maos para a POSICAO NEUTRA.\n\n"
+            f"Recomeca em {n} s")
+        self._window.show_message(texto)
+        print(f"[paradigma] contagem de retomada ({n} s)"
+              + (f": {titulo}" if titulo else ""), flush=True)
+        inicio_ms = 1500
+        for k in range(n):
+            self._schedule(inicio_ms + k * 1000,
+                           lambda k=k: self._window.show_countdown(n - k))
+
+        def _fim():
+            self._retomando = False
+            callback()
+
+        self._schedule(inicio_ms + n * 1000, _fim)
 
     def _start_block(self, bloco):
         self._bloco = bloco
@@ -5700,23 +5792,87 @@ class RecordingCsvWriter(gp.CsvWriter):
         )
 
 
+_IMPEDANCE_LABELS = list(NAUTILUS32_LABELS)
+_IMPEDANCE_ATIVOS = None     # None = todos; lista de indices 0-based
+
+
+def configurar_canais_impedancia(rotulos="", ativos=""):
+    """Define rotulos e canais ATIVOS do painel (--rotulos-canais/--canais-ativos).
+
+    `ativos` aceita nomes ("C3,Cz,C4") ou numeros 1-based ("15,16,17"). Com
+    montagem parcial (ex.: 3 eletrodos) so' os ativos entram no veredito
+    "TODOS OK" e aparecem no topo da tabela; os outros ficam listados abaixo.
+    """
+    global _IMPEDANCE_LABELS, _IMPEDANCE_ATIVOS
+    if rotulos:
+        _IMPEDANCE_LABELS = [r.strip() for r in str(rotulos).split(",")
+                             if r.strip()]
+    _IMPEDANCE_ATIVOS = None
+    if ativos:
+        mapa = {r.upper(): i for i, r in enumerate(_IMPEDANCE_LABELS)}
+        indices = []
+        for item in str(ativos).split(","):
+            item = item.strip()
+            if not item:
+                continue
+            if item.isdigit():
+                indices.append(int(item) - 1)
+            elif item.upper() in mapa:
+                indices.append(mapa[item.upper()])
+            else:
+                raise ValueError(f"canal ativo desconhecido: {item!r} "
+                                 f"(rotulos: {','.join(_IMPEDANCE_LABELS)})")
+        _IMPEDANCE_ATIVOS = sorted(set(indices))
+    return _IMPEDANCE_LABELS, _IMPEDANCE_ATIVOS
+
+
+def _rotulo_canal(indice):
+    nome = (_IMPEDANCE_LABELS[indice] if indice < len(_IMPEDANCE_LABELS)
+            else "")
+    return f"Ch{indice + 1:02d} {nome}".rstrip()
+
+
+def _indices_ativos(n):
+    if _IMPEDANCE_ATIVOS is None:
+        return list(range(n))
+    return [i for i in _IMPEDANCE_ATIVOS if 0 <= i < n]
+
+
 def _impedance_table(values, limite_kohm=IMPEDANCE_LIMIT_KOHM, per_line=8):
-    """Tabela de impedancias (kOhm) em linhas curtas; '*' = canal a verificar."""
+    """Tabela de impedancias (kOhm) com o NOME do eletrodo (Ch16 Cz ...).
+
+    '*' = canal a verificar, '---' = nao medido. Com `--canais-ativos` os
+    canais montados vem primeiro e so' eles contam no veredito.
+    """
     if values is None:
         return "(impedancia ainda nao medida)"
+
+    def celula(i):
+        valor = values[i]
+        if valor is None or valor < 0:
+            return f"{_rotulo_canal(i)}:  --- "
+        marca = " " if valor <= limite_kohm else "*"
+        return f"{_rotulo_canal(i)}:{valor:5.1f}{marca}"
+
+    ativos = _indices_ativos(len(values))
     linhas = []
-    for inicio in range(0, len(values), per_line):
-        partes = []
-        for offset, valor in enumerate(values[inicio:inicio + per_line]):
-            canal = inicio + offset + 1
-            if valor is None or valor < 0:
-                partes.append(f"Ch{canal:02d}:  ---  ")
-            else:
-                marca = " " if valor <= limite_kohm else "*"
-                partes.append(f"Ch{canal:02d}:{valor:5.1f}{marca}")
-        linhas.append(" ".join(partes))
-    bons = sum(1 for v in values if v is not None and 0 <= v <= limite_kohm)
-    linhas.append(f"{bons}/{len(values)} canais OK (<= {limite_kohm:g} kOhm); "
+    if _IMPEDANCE_ATIVOS is not None:
+        linhas.append("MONTADOS: " + "   ".join(celula(i) for i in ativos))
+        outros = [i for i in range(len(values)) if i not in ativos]
+        if outros:
+            linhas.append("(nao montados: " + ", ".join(
+                _rotulo_canal(i) for i in outros[:6])
+                + (" ..." if len(outros) > 6 else "") + ")")
+    else:
+        por_linha = max(1, per_line // 2)
+        for inicio in range(0, len(values), por_linha):
+            linhas.append("  ".join(
+                celula(i) for i in range(inicio,
+                                         min(len(values),
+                                             inicio + por_linha))))
+    bons = sum(1 for i in ativos
+               if values[i] is not None and 0 <= values[i] <= limite_kohm)
+    linhas.append(f"{bons}/{len(ativos)} canais OK (<= {limite_kohm:g} kOhm); "
                   "'*' = verificar eletrodo, '---' = nao medido")
     return "\n".join(linhas)
 
@@ -5931,9 +6087,20 @@ class ImpedanceMonitor(threading.Thread):
         erros = []
         if self._device is not None:
             try:
-                valores = np.asarray(
-                    self._device.get_impedance(self._primeiro), dtype=float)
-                self._primeiro = False
+                # As primeiras leituras do g.Nautilus voltam -10 (nao medido):
+                # le em loop por ate' IMPEDANCE_READ_SEC ate' chegar valor
+                # valido -- o mesmo que o relatorio `--impedancia` faz. Uma
+                # leitura so' (como era) deixava o painel todo em "---"
+                # (relato de 01/12/2026: Cz/C3/C4 nao apareciam).
+                limite_t = time.monotonic() + IMPEDANCE_READ_SEC
+                while True:
+                    valores = np.asarray(
+                        self._device.get_impedance(self._primeiro),
+                        dtype=float)
+                    self._primeiro = False
+                    if np.any(valores > 0) or time.monotonic() >= limite_t:
+                        break
+                    time.sleep(0.2)
                 return valores
             except Exception as exc:
                 self._primeiro = True      # proxima tentativa reenvia 'first'
@@ -5975,8 +6142,8 @@ class ImpedanceMonitor(threading.Thread):
                 continue
             texto = _impedance_table(valores, self._limite)
             self._state.set_impedance(valores, texto)
-            ruins = tuple(indice + 1 for indice, valor in enumerate(valores)
-                          if valor < 0 or valor > self._limite)
+            ruins = tuple(_rotulo_canal(i) for i in _indices_ativos(len(valores))
+                          if valores[i] < 0 or valores[i] > self._limite)
             if ruins != self._ultimo_ruins:      # so' fala quando MUDA
                 self._ultimo_ruins = ruins
                 print(texto, flush=True)
@@ -6467,6 +6634,20 @@ def parse_args():
                         help="Desliga a fase de 3 palmas de sincronizacao "
                              "(marcador 785 + video + IMU) apos os baselines")
     parser.add_argument("--contagem", type=int, default=COUNTDOWN)
+    parser.add_argument("--contagem-retomada", type=int,
+                        default=RETOMADA_CONTAGEM_SEC,
+                        help="Contagem (s) antes de retomar os trials depois "
+                             "da pausa entre blocos e depois de cancelar um "
+                             "trial (0 desliga)")
+    parser.add_argument("--sem-bipe-fim", action="store_true",
+                        help="Sem o bipe de FIM do hold da ME e do fim da MI")
+    parser.add_argument("--canais-ativos", default="",
+                        help="Eletrodos montados (nomes 'C3,Cz,C4' ou numeros "
+                             "'15,16,17'): so' eles entram no veredito do "
+                             "painel de impedancia")
+    parser.add_argument("--rotulos-canais", default="",
+                        help="Rotulos dos 32 canais em ordem (padrao: touca "
+                             "g.Nautilus 32; C3=Ch15, Cz=Ch16, C4=Ch17)")
     parser.add_argument("--hold-sec", type=float, default=HOLD_SEC)
     parser.add_argument("--sem-video", action="store_true",
                         help="Desativa a animacao esquematica pos-ME "
@@ -6966,6 +7147,8 @@ def main():
         global MOTION_IN_EEG_CSV
         MOTION_IN_EEG_CSV = True
     args.impedancia_painel = not args.sem_painel_impedancia
+    # Rotulos 10-20 e canais montados do painel de impedancia (01/12/2026).
+    configurar_canais_impedancia(args.rotulos_canais, args.canais_ativos)
     rng = random.Random(args.seed)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     # Sessoes vao para gravacoes/ (a mesma pasta que o treino le com
@@ -7218,6 +7401,8 @@ def main():
             "blocos": args.blocos,
             "pausa_bloco_sec": args.pausa_bloco_sec,
             "contagem": args.contagem,
+            "contagem_retomada": args.contagem_retomada,
+            "bipe_fim": not args.sem_bipe_fim,
             "olhos_abertos": args.olhos_abertos,
             "olhos_fechados": args.olhos_fechados,
             "repouso_ativo": args.repouso_ativo,
@@ -7371,7 +7556,7 @@ def _print_impedance(values, limite_kohm=50.0):
         ruim = valor < 0 or valor > limite_kohm
         bons += 0 if ruim else 1
         aviso = "  <-- verificar eletrodo" if ruim else ""
-        print(f"  Ch{indice:02d}: {valor:7.1f}{aviso}")
+        print(f"  {_rotulo_canal(indice - 1):9s}: {valor:7.1f}{aviso}")
     print(f"[impedancia] {bons}/{len(values)} canais com contato bom "
           f"(<= {limite_kohm:g} kOhm)", flush=True)
 
