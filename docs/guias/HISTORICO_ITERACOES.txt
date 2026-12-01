@@ -11222,3 +11222,33 @@ TESTES (.venv 3.11.9, PYTHONPATH do AGENTS.md):
   de confirmacao (precisa de tela/interacao).
 PENDENTE: conferir na touca a ordem NAUTILUS32_LABELS; fumaca interativa com
   --canais-ativos C3,Cz,C4; atualizar test_paradigm_melhorias para 4 condicoes.
+
+================================================================================
+ITEM 237 (01/12/2026) [Claude] - AVALIACAO INDEPENDENTE DA SESSAO 151734 (CAMERAS, CALIBRACAO, IMU)
+================================================================================
+PROBLEMA: rever as conclusoes do ITEM 235 (ground truth a 6,2 Hz; par aux0/aux1
+  45%; "problema de enquadramento, nao de calibracao"; IMU na palma).
+EVIDENCIA:
+- Taxa: video, KT, esqueleto do Kinect e IMU mudam todos a ~6,1-6,2 Hz; o CSV
+  a 30 Hz repete 80% das linhas. Benchmark offline das etapas pesadas: 83 ms
+  (12 Hz); gravar os 3 videos custa ~19 ms. Fumaca so com Kinect: 15 Hz.
+- MediaPipe offline nos 13.801 quadros de aux0/aux1: mao do cue visivel nas 2
+  em 74,9% da ME (par online 43,8%); perto da borda <1%; igual em trials ruins
+  e bons (70% vs 74%). Rotulo L/R do MediaPipe coerente so 57-60%.
+- Par offline com a calibracao salva (19/11): reprojecao mediana 23,7 px na
+  melhor combinacao de maos (gate 20 px; 30/11 = ~2 px); 45% dos quadros <=20
+  px; mao esquerda 3% offline vs 40% online; palma triangulada 3,6/7,0/4,9 cm
+  (real ~9/8/7,5). Convencao de espelho conferida (a gravada e' a melhor).
+- IMU: sessao rodou sem --imu-portas 4210,4211 -> esquerdo nunca lido; direito
+  valido 14-478 s (parou 9 s apos a origem) -> 0/100 trials com IMU. Yaw
+  +4,5 graus/min com a mao parada. IMU_L_valid=1 em 19% das linhas sem dado.
+CAUSA RAIZ: (1) laco de tracking serial acoplando captura e processamento;
+  (2) calibracao estereo que nao confere com a geometria do dia + identidade da
+  mao pelo rotulo do MediaPipe; (3) comando sem a porta do IMU esquerdo e queda
+  do ESP32/Wi-Fi.
+SOLUCAO/PENDENTE: sessao vale como teste tecnico, nao como ground truth de pose
+  nem de IMU. Proxima: recalibrar (inclusive aux0<->aux1 direto) com QC em maos,
+  usar RGB do Kinect como 3a vista (+4a camera opcional), captura 30 fps
+  desacoplada e pose offline, IMUs nas duas portas com alarme de pacote.
+- Relatorio: docs/validation/AVALIACAO_INDEPENDENTE_SESSAO_151734_20261201.md;
+  scripts em scripts/analise_sessao_0112/.
