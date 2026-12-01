@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-**Última atualização:** 01/12/2026 [Claude + DeepSeek]
+**Última atualização:** 01/12/2026 [Claude + DeepSeek] (aquisição raw)
 **Regra:** uma página. Quem terminar uma tarefa atualiza este arquivo
 (ver `AGENTS.md`). Detalhes ficam nos relatórios e no histórico.
 
@@ -11,6 +11,7 @@
 | Organizar biblioteca Citavi → `docs/literature/` | Claude | — | 01/12/2026 |
 | Teste de aquisição do protocolo 4x4x4x2 (vídeo + ATHENA + palma) | DeepSeek/usuário | main | 01/12/2026 |
 | Correções do paradigma pós-teste (bipes de fim, contagem de retomada, baseline OA→OF, impedância com nomes) — **aplicado, falta validar na bancada** | Claude | `claude/correcoes-paradigma-0112` | 01/12/2026 |
+| Aquisição raw 30 fps + IMU 2 portas + QC de calibração — **pronto para o piloto de 02/12, falta validar com pessoa** (inclui o branch acima) | Claude | `claude/aquisicao-raw-0112` | 01/12/2026 |
 
 ## Resumo em uma frase
 
@@ -32,8 +33,11 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 | Gravação de vídeo no trial | Kinect RGB + aux0/aux1 + timestamps; meta lido pelo `handmvnet_video_process` (teste local OK) | `docs/guias/RUNBOOK_AQUISICAO_4X4X4X2.md` |
 | Pausa entre blocos | indeterminada até ESPAÇO (`--pausa-bloco-sec 0`); depois do ESPAÇO, contagem 5-4-3-2-1 (01/12, falta validar na bancada) | `src/mestradopy/core/eeg_motor_paradigm.py` |
 | Fase de sincronização | 3 palmas (785; EEG+vídeo+IMU); analisador criado, **ainda não validado em sessão** | `src/mestradopy/tools/analisa_sincronia_palma.py` |
-| Sessão teste 01/12 (3 eletrodos) | 100 trials; 3 vídeos; par aux0/aux1 **45%** na ME; 31/100 trials com par <20%; enquadramento/oclusão; palma no vídeo ±31 ms | `docs/validation/SESSAO_TESTE_3ELETRODOS_20261201.md` |
+| Sessão teste 01/12 (3 eletrodos) | 100 trials; 3 vídeos; par aux0/aux1 **45%** na ME; 31/100 trials com par <20%; causa = calibração inválida + rótulo L/R (relatório corrigido); palma no vídeo ±31 ms | `docs/validation/SESSAO_TESTE_3ELETRODOS_20261201.md` |
 | Avaliação independente da sessão 01/12 | 6,2 Hz = laço serial de tracking (não as câmeras); mão do cue visível nas 2 auxiliares em 75% da ME, <1% perto da borda; **calibração estéreo inválida no dia** (reprojeção do par 23,7 px); **0/100 trials com IMU** (esquerdo não lido, direito caiu aos 478 s); yaw +4,5°/min. Sessão = teste técnico, não ground truth | `docs/validation/AVALIACAO_INDEPENDENTE_SESSAO_151734_20261201.md` |
+| Aquisição raw (01/12, `--aquisicao-raw`) | gravador em subprocesso: aux0 29,9 / aux1 30,0 / Kinect RGB 29,5 fps dentro do paradigma, 0 quadros descartados, fechamento limpo no Ctrl+C; mp4v ~3–4 GB/h por vista | `docs/validation/AQUISICAO_RAW_20261201.md` |
+| IMUs após o conserto do SDA (01/12) | os 2 MPU respondem; teste parado 10 min: yaw −0,09°/min (dir.) e +0,36°/min (esq.), roll/pitch ~0, 68 Hz por lado, maior lacuna 0,62 s → **aprovado** (≤1°/min) | `docs/validation/AQUISICAO_RAW_20261201.md` |
+| QC da calibração com mãos (01/12) | `tools/qc_calibracao_estereo.py`: sessão 151734 reprova (par 10,6 px); geometria atual com a calibração de 19/11 passa (par 1,4 px, palma 0-5 8,0 cm) | `docs/validation/AQUISICAO_RAW_20261201.md` |
 | IMUs das duas mãos (01/12) | portas 4210=direita / 4211=esquerda; ~54–62 Hz; jitter 6–8 ms; idade <0,02 s; ambos recebendo | `tools/teste_imu_dois_esp32.py` + `tools/diagnostico_hotspot.py` |
 
 ## Resultados negativos (registrar na tese)
@@ -64,11 +68,11 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 10. Validar a fase de 3 palmas (marcador 785) na primeira sessão: conferir
     offset EEG↔IMU e EEG↔frame de vídeo com
     `tools/analisa_sincronia_palma.py`.
-11. Verificar o FPS **real** dos vídeos na primeira sessão; `--video-fps` é
-    nominal e a gravação ocorre no ritmo do tracking. Se ficar <10 Hz, avaliar
-    captura dedicada a 30 Hz para o ground truth final.
-12. Decidir se o vídeo de hoje fica ligado na sessão completa ou só no teste
-    reduzido (CPU/IO e espaço em disco).
+11. ~~FPS real dos vídeos~~ resolvido por `--aquisicao-raw` (30 fps em
+    subprocesso). Falta: pipeline de pose OFFLINE completo (Kinect RGB como 3ª
+    vista, mão por geometria, origem recalculada da janela 500–501).
+12. Vídeo raw fica ligado na sessão completa (~10–12 GB/h nas 3 vistas em
+    `F:\mestradopy_videos`); planejar arquivamento externo.
 13. Próxima sessão: `--imu-portas 4210,4211` (sem isso o IMU esquerdo não é
     lido) e alarme de pacote; recalibrar aux0, aux1 e o par entre elas com QC
     de reprojeção em mãos; usar o RGB do Kinect como 3ª vista; separar captura
@@ -79,15 +83,20 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 14. Reposicionar as auxiliares: a aux1 atual corta a mão/bola no bordo inferior
     e a aux0 fica muito lateral; subir/afastar, garantir margem no workspace e
     recalibrar o stereo antes da próxima sessão.
-15. Investigar o IMU na palma: o vídeo alinhou ±31 ms ao marcador, mas o pico
-    de |acc| escolhido ficou +610/+719 ms; não usar o IMU como sincronismo até
-    entender montagem/eixo/transiente.
+15. IMU na palma (+610/+719 ms): causa provável achada em 01/12 — a thread
+    UDP dos IMUs ficava sem GIL no processo do paradigma (fumaça: 40–50% de
+    pacotes perdidos e fila de segundos). Corrigido (switch interval 0,5 ms +
+    buffer 4 MB + log nativo com timestamp do ESP32); revalidar no piloto.
 16. Validar na bancada as correções de 01/12 do paradigma: bipe grave no fim da
     ME/MI, contagem 5-4-3-2-1 após a pausa entre blocos e após C, baseline
     OA→OF sem repouso ativo, painel de impedância com nomes (conferir que
     Cz = Ch16 na montagem do g.Nautilus) e `--canais-ativos C3,Cz,C4`.
 
 ## Próximos passos (ordem sugerida)
+
+0. **Piloto técnico 02/12** (equipe, sem participante externo): recalibrar →
+   `qc_calibracao_estereo.py` → paradigma com `--aquisicao-raw`; comandos em
+   `docs/validation/AQUISICAO_RAW_20261201.md`.
 
 1. Biblioteca Citavi → `docs/literature/` (artigos de arquitetura/rede neural).
    Arquitetura consolidada (proposta, 01/12): `docs/ARQUITETURA_SAND_POSE_CONSOLIDADA.md`;

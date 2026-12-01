@@ -11252,3 +11252,55 @@ SOLUCAO/PENDENTE: sessao vale como teste tecnico, nao como ground truth de pose
   desacoplada e pose offline, IMUs nas duas portas com alarme de pacote.
 - Relatorio: docs/validation/AVALIACAO_INDEPENDENTE_SESSAO_151734_20261201.md;
   scripts em scripts/analise_sessao_0112/.
+
+================================================================================
+ITEM 238 (01/12/2026) [Claude] - AQUISICAO RAW 30 FPS + IMU NAS DUAS PORTAS + QC DE CALIBRACAO
+================================================================================
+Branch: claude/aquisicao-raw-0112 (de claude/correcoes-paradigma-0112 + merge
+de claude/avaliacao-sessao-0112). Relatorio:
+docs/validation/AQUISICAO_RAW_20261201.md. Objetivo: piloto tecnico de 02/12.
+
+(a) IMU
+PROBLEMA: sessao 151734 sem IMU em 100% dos trials (esquerdo nao lido, direito
+  caiu aos 478 s) sem nenhum aviso; pico da palma +610/+719 ms.
+EVIDENCIA: reset pela serial (COM4): MPU 0x68 e 0x69 respondem (um ESP32 so',
+  firmware esp32_duas_imus). Teste parado 600 s: 68 Hz/lado, maior lacuna
+  0,62 s, yaw -0,09 (dir.) e +0,36 (esq.) graus/min, roll/pitch ~0 ->
+  APROVADO. Fumaca do paradigma: so' 45/37 Hz e fila de segundos no log nativo.
+CAUSA RAIZ: (1) default --imu-portas 4210; (2) thread UDP sem GIL no processo
+  do paradigma (switch interval 5 ms) -> perda e atraso de pacotes.
+SOLUCAO: --imu-portas 4210,4211 por padrao; log de TODAS as amostras
+  (<csv>_imu_R/_L.csv: pc_monotonic_s + 10 campos do ESP32); ImuWatchdog
+  (>1 s sem pacote -> console + marcadores 897/896); <csv>_aquisicao.json;
+  sys.setswitchinterval(0.0005) + SO_RCVBUF 4 MB -> 67,7 Hz/lado, atraso p95
+  16-19 ms. Origem nao depende mais do IMU.
+
+(b) VIDEO RAW
+PROBLEMA: 6,2 Hz em tudo (laco serial captura+MediaPipe+gravacao).
+SOLUCAO: core/aquisicao_raw.py (leitor + escritor por vista, fila de 3 s,
+  timestamps monotonic por quadro escritos durante a gravacao, meta.json
+  pose_offline=true) e --aquisicao-raw no paradigma. No MESMO processo o GIL
+  derrubou o Kinect RGB para 13 fps e a aux1 para 24-27 fps -> gravador em
+  SUBPROCESSO (ProcessoRaw; Kinect v2 aceita 2 processos, QPC comum). Fumaca
+  do paradigma: aux0 29,89 / aux1 29,99 / Kinect 29,52 fps, 0 descartados,
+  fechamento limpo no Ctrl+Break. Hibrido minimo: tracking so' do Kinect a
+  15 Hz (origem 500/501, onset 795); nada de MediaPipe/ATHENA nas auxiliares.
+  Origem online = mediana + origem_qc (fracao valida, p95, fontes); a
+  definitiva sai do video offline (janela 500-501).
+
+(c) QC DE CALIBRACAO
+FEITO: tools/qc_calibracao_estereo.py (todas as combinacoes de maos, DLT,
+  reprojecao por par e 3 vistas, palma). Sessao 151734: par 10,6 px, 1,6%
+  <=4 px -> REPROVADO. Bancada agora com a calibracao de 19/11: par 1,37 px,
+  94% <=4 px, palma 0-5 8,0 cm -> APROVADO (a geometria atual voltou a bater;
+  recalibrar amanha mesmo assim). tools/teste_aquisicao_raw.py = checagem/
+  aceite das 3 vistas. Relatorio SESSAO_TESTE_3ELETRODOS corrigido.
+
+TESTES: test_aquisicao_raw 6/6; paradigm_protocol 11/11; parada_threads 5/5;
+  pausa_confirmacao, baseline_instrucoes, paradigm_lado_cue 7/7,
+  motion_recorder 4/4, imu_bank 5/5, imu_gravacao_dual 5/5,
+  paradigm_abort 8/8 OK. test_paradigm_aux_pair e test_imu_reset falham
+  IGUAL no commit base (pre-existentes).
+PENDENTE: pipeline offline completo (Kinect como 3a vista no
+  handmvnet_video_process, mao por geometria, origem offline), teste de
+  cobertura do workspace, validacao com pessoa no piloto.

@@ -64,32 +64,40 @@ Critérios:
 
 Se o preflight falhar, **não iniciar a sessão**.
 
-## 3. Iniciar a aquisição
+## 3. Iniciar a aquisição (modo RAW, vigente desde 01/12/2026)
+
+Antes, no mesmo dia: calibração estéreo nova, **QC com mãos aprovado** e
+checagem de 30 s das 3 vistas (ver `docs/validation/AQUISICAO_RAW_20261201.md`,
+seção "Comandos do piloto").
 
 ```powershell
 cd C:\mestradopy
-$env:PYTHONPATH="C:\mestradopy;C:\mestradopy\src\mestradopy;C:\mestradopy\src\mestradopy\core;C:\mestradopy\src\mestradopy\tools;C:\mestradopy\src\mestradopy\eeg;C:\mestradopy\src\mestradopy\vision"
+$env:PYTHONPATH = "$PWD\src\mestradopy;$PWD\src\mestradopy\core;$PWD\src\mestradopy\tools;$PWD\src\mestradopy\eeg;$PWD\src\mestradopy\vision;$PWD\src\mestradopy\acquisition"
 
 .\.venv\Scripts\python.exe src\mestradopy\core\eeg_motor_paradigm.py `
   --source gnautilus `
   --sessao 1 `
   --participante S01 `
   --aux-cameras 0,1 `
-  --gravar-videos `
-  --video-fps 10 `
+  --aquisicao-raw `
   --pausa-bloco-sec 0
 ```
 
-`--gravar-videos` salva `kinect_rgb.mp4`, `aux0.mp4`, `aux1.mp4` e
-`timestamps_*.csv` em uma pasta ao lado do CSV de EEG. `--pausa-bloco-sec 0`
-deixa a pausa **indeterminada**: a tela espera o **ESPAÇO** para iniciar o
-próximo bloco, sem contagem.
+`--aquisicao-raw` grava aux0, aux1 e o RGB do Kinect a ~30 fps num
+**subprocesso** (`F:\mestradopy_videos\<sessao>\aux00.mp4`, `aux01.mp4`,
+`kinect_rgb.mp4` + `timestamps_*.csv` + `meta.json`), sem MediaPipe/ATHENA nas
+auxiliares. Online fica só o Kinect (depth/esqueleto, ~15 Hz) para a origem
+(500/501) e o onset (795): `KT_*`/`PALM_*` do CSV de movimento **não são
+ground truth**; a pose 3D sai offline. Os IMUs são lidos nas **duas portas por
+padrão** (4210 = direita, 4211 = esquerda), com log de todas as amostras em
+`<csv>_imu_R.csv`/`_imu_L.csv` e alarme no console (marcadores 897/896) se um
+lado ficar > 1 s sem pacote. No fim sai `<csv>_aquisicao.json` (taxa dos IMUs,
+quedas, fps de cada vista).
 
-> **Atenção (teste de 01/12):** não use `--sem-preparacao` na sessão real.
-> Espere no console as linhas `[tracking] camera ...` das duas auxiliares e
-> `[athena] gate ...` antes de apertar ESPAÇO. Na fumaça sem preparação, as
-> auxiliares abriram atrasadas e o primeiro trial ficou só com o Kinect.
-
+Esperar no console, antes do ESPAÇO: `[raw] PRONTO: aux00, aux01, kinect_rgb`
+e as duas linhas `[imu] ...` com amostras chegando. Durante a sessão o console
+mostra `[raw] ... fps` a cada 60 s e `ALERTA`/`ALARME` se algo cair.
+`--gravar-videos` (modo antigo, ~6 Hz) não deve mais ser usado.
 ## 3.1. Reprocessar o groundtruth depois
 
 A pasta de vídeos já sai no formato lido pelo processador offline:
