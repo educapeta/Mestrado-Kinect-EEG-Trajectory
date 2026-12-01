@@ -31,6 +31,7 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 | Gravação de vídeo no trial | Kinect RGB + aux0/aux1 + timestamps; meta lido pelo `handmvnet_video_process` (teste local OK) | `docs/guias/RUNBOOK_AQUISICAO_4X4X4X2.md` |
 | Pausa entre blocos | indeterminada até ESPAÇO (`--pausa-bloco-sec 0`), sem contagem | `src/mestradopy/core/eeg_motor_paradigm.py` |
 | Fase de sincronização | 3 palmas com marcador 785; video + IMU; analisador criado, **ainda não validado em sessão** | `src/mestradopy/tools/analisa_sincronia_palma.py` |
+| IMUs das duas mãos (01/12) | portas 4210=direita / 4211=esquerda; ~54–62 Hz; jitter 6–8 ms; idade <0,02 s; ambos recebendo | `tools/teste_imu_dois_esp32.py` + `tools/diagnostico_hotspot.py` |
 
 ## Resultados negativos (registrar na tese)
 
@@ -64,6 +65,9 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
     captura dedicada a 30 Hz para o ground truth final.
 12. Decidir se o vídeo de hoje fica ligado na sessão completa ou só no teste
     reduzido (CPU/IO e espaço em disco).
+13. Confirmar fisicamente o lado das luvas (mover só a direita/depois só a
+    esquerda em `tools/teste_imu_dois_esp32.py`); as portas 4210/4211 estão
+    corretas no software, mas o hardware pode estar trocado.
 
 ## Próximos passos (ordem sugerida)
 

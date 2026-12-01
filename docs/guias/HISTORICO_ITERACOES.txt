@@ -11083,3 +11083,18 @@ ITEM 232 (01/12/2026) [DeepSeek] - PARADIGMA 4x4x4x2: VIDEO, PAUSA E SINCRONIA
   medir FPS real dos videos e confirmar CEP antes de participante.
 - Arquivos: core/eeg_motor_paradigm.py; tools/analisa_sincronia_palma.py;
   docs/guias/RUNBOOK_AQUISICAO_4X4X4X2.md.
+
+================================================================================
+ITEM 233 (01/12/2026) [DeepSeek] - CHECK IMUS DAS DUAS MAOS
+================================================================================
+- Hotspot 192.168.137.1 OK; firewall UDP 4210/4211 liberado para o .venv;
+  portas livres.
+- teste_imu_dois_esp32.py --portas 4210,4211 --segundos 12:
+  direita 4210: 54-62 Hz, jitter 6-8 ms, idade <0,02 s;
+  esquerda 4211: 54-62 Hz, jitter 7-8 ms, idade <0,02 s;
+  ambos os lados receberam amostras.
+- Convencao de software: 4210=direita, 4211=esquerda; remetentes atuais:
+  192.168.137.228 (portas de origem 49458/49457).
+- PENDENTE: confirmacao fisica do lado (mover so a luva direita e depois so a
+  esquerda, observando qual linha muda). Se invertido, trocar no firmware/
+  --imu-portas antes da sessao.
