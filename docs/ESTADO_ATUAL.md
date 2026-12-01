@@ -31,6 +31,7 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 | Gravação de vídeo no trial | Kinect RGB + aux0/aux1 + timestamps; meta lido pelo `handmvnet_video_process` (teste local OK) | `docs/guias/RUNBOOK_AQUISICAO_4X4X4X2.md` |
 | Pausa entre blocos | indeterminada até ESPAÇO (`--pausa-bloco-sec 0`), sem contagem | `src/mestradopy/core/eeg_motor_paradigm.py` |
 | Fase de sincronização | 3 palmas (785; EEG+vídeo+IMU); analisador criado, **ainda não validado em sessão** | `src/mestradopy/tools/analisa_sincronia_palma.py` |
+| Sessão teste 01/12 (3 eletrodos) | 100 trials; 3 vídeos; par aux0/aux1 **45%** na ME; 31/100 trials com par <20%; enquadramento/oclusão; palma no vídeo ±31 ms | `docs/validation/SESSAO_TESTE_3ELETRODOS_20261201.md` |
 | IMUs das duas mãos (01/12) | portas 4210=direita / 4211=esquerda; ~54–62 Hz; jitter 6–8 ms; idade <0,02 s; ambos recebendo | `tools/teste_imu_dois_esp32.py` + `tools/diagnostico_hotspot.py` |
 
 ## Resultados negativos (registrar na tese)
@@ -41,10 +42,9 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 
 ## Pendências conhecidas
 
-1. Primeira sessão real do protocolo 2.2-pose-4x4x4x2 (100 trials, 4 classes) —
-   tentativa de 01/12 com generator abortada: g.Nautilus não estava conectado e
-   as auxiliares abriram atrasadas porque `--sem-preparacao` foi usado. Refazer
-   com o amplificador e a preparação normal.
+1. Primeira sessão real do protocolo 2.2-pose-4x4x4x2 (100 trials, 4 classes).
+   Teste de 01/12 concluído, mas a qualidade multicam foi baixa na ME (par 45%;
+   31/100 trials com par <20%); refazer com as câmeras reposicionadas.
 2. Registrar EMG para descartar contaminação muscular no FBCSP.
 3. Implementar SAND-Pose (`pose_dataset.py`, `sand_pose_model.py`,
    `sand_pose_treino.py`, testes) — especificado, não implementado.
@@ -70,6 +70,12 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 13. Confirmar fisicamente o lado das luvas (mover só a direita/depois só a
     esquerda em `tools/teste_imu_dois_esp32.py`); as portas 4210/4211 estão
     corretas no software, mas o hardware pode estar trocado.
+14. Reposicionar as auxiliares: a aux1 atual corta a mão/bola no bordo inferior
+    e a aux0 fica muito lateral; subir/afastar, garantir margem no workspace e
+    recalibrar o stereo antes da próxima sessão.
+15. Investigar o IMU na palma: o vídeo alinhou ±31 ms ao marcador, mas o pico
+    de |acc| escolhido ficou +610/+719 ms; não usar o IMU como sincronismo até
+    entender montagem/eixo/transiente.
 
 ## Próximos passos (ordem sugerida)
 

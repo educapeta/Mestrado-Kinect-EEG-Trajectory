@@ -11115,3 +11115,26 @@ ITEM 234 (01/12/2026) [DeepSeek] - FUMACA REDUZIDA: G.NAUTILUS AUSENTE E CAMERAS
   auxiliares e [athena] gate ... antes de ESPACO.
 - Vídeo kinect_rgb.mp4 foi criado (12,3 MB) na primeira tentativa; JSON/CSV/
   movimento da tentativa abortada ficaram em gravacoes/ para inspecao.
+
+================================================================================
+ITEM 235 (01/12/2026) [DeepSeek] - SESSAO TESTE 3 ELETRODOS: CAMERAS/ENQUADRAMENTO
+================================================================================
+- Sessao gravacao_MEMI_S01_s1_20261201_151734: 100 trials, 4 blocos, 8 pratica,
+  1 cancelamento; 3 videos (Kinect RGB, aux0 SIGMA, aux1 Trust), 13801 frames
+  por vista, 2215 s, FPS REAL 6,23 Hz (nominal 10).
+- Tracking na ME: KT_src=1 (par aux0/aux1) 45,4%; Kinect depth 27,6%;
+  esqueleto SDK 27,0%; sem medida 0%; PALM_valid 72,9%; ARM_clamped ~29,9%.
+- 20/100 trials com par >=80%; 55/100 com par <50%; 31/100 com par <20%; nesses
+  ultimos o esqueleto fica em 92-97% e PALM_valid cai a 2,5-7,6%.
+- Pior condicao: garrafa_direita (par 38,1%; esqueleto 46,0%; PALM 54,0%).
+  Melhor: garrafa_esquerda (par 56,7%; PALM 87,4%).
+- Enquadramento: aux1 coloca mao/bola no bordo inferior em trials ruins
+  (ex.: trial 24); aux0 muito lateral; garrafa entre camera e mao em varios
+  frames de garrafa_direita. Trials bons mostram o sistema com par/PALM 100%.
+- Palmas: video -31/-31/+16 ms do marcador 785 (ok); IMU escolheu pico
+  +610/+719 ms depois -> nao usar IMU como sincronismo ainda.
+- Recomendacao: reposicionar/afastar auxiliares (30-45 graus acima da mesa),
+  garantir margem de 10-15% nas bordas, recalibrar stereo e repetir 0,5 m;
+  excluir/flagrar trials com par<50 para treino de pose; logar n_det_aux,
+  rejeicoes ATHENA e reprojecao na proxima sessao.
+- Relatorio: docs/validation/SESSAO_TESTE_3ELETRODOS_20261201.md.
