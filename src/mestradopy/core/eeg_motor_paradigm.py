@@ -4641,7 +4641,8 @@ class _ParadigmController(QObject):
         total = int(SYNC_PALMA_COUNT)
         if getattr(self, "_sync_palma_i", 0) >= total:
             self._window.show_message(
-                "SINCRONIZACAO CONCLUIDA\n\nObrigado. Vamos calibrar a origem.")
+                "SINCRONIZACAO CONCLUIDA\n\n"
+                "Obrigado. Vamos calibrar a origem.")
             self._schedule(1500, self._origin_calibration)
             return
         self._sync_palma_i = int(getattr(self, "_sync_palma_i", 0)) + 1
