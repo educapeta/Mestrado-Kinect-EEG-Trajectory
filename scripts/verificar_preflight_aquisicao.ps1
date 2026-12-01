@@ -54,4 +54,4 @@ if ($livreGb -lt 5) { throw "menos de 5 GB livres em C:" }
 Write-Host ""
 Write-Host "PREFLIGHT_AQUISICAO_OK para a sessao $Sessao."
 Write-Host "Proximo passo:"
-Write-Host "  .\.venv\Scripts\python.exe src\mestradopy\core\eeg_motor_paradigm.py --source gnautilus --sessao $Sessao --participante S01 --aux-cameras 0,1 --pausa-bloco-sec 240"
+Write-Host "  .\.venv\Scripts\python.exe src\mestradopy\core\eeg_motor_paradigm.py --source gnautilus --sessao $Sessao --participante S01 --aux-cameras 0,1 --gravar-videos --video-fps 10 --pausa-bloco-sec 0"
