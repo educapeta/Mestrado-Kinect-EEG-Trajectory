@@ -80,10 +80,78 @@ class ImuReceiver:
         self.count = 0
         self.lock = threading.Lock()
         self.socket: Optional[socket.socket] = None
+        # --- LOG NA TAXA NATIVA (01/12/2026) -----------------------------
+        # Antes so' a ULTIMA amostra era guardada e o CSV de movimento a
+        # amostrava no ritmo do laco de tracking (6 Hz na sessao 151734):
+        # 90% das amostras do ESP32 se perdiam. Agora cada datagrama valido
+        # vira uma linha `pc_monotonic_s,<10 campos do ESP32>` -- o relogio
+        # do PC e' o MESMO `time.monotonic()` dos marcadores (monotonic_s do
+        # JSON de eventos) e o `esp_timestamp_us` permite tirar o jitter do
+        # Wi-Fi offline (regressao esp_us x pc_s).
+        self.log_path: Optional[str] = None
+        self._log_file = None
+        self._log_flush_at = 0.0
+        self.log_rows = 0
+        #: Maior intervalo entre dois pacotes (s) e quantos passaram de 1 s.
+        self.max_gap_s = 0.0
+        self.gaps_1s = 0
+        self.first_at: Optional[float] = None
+        self.last_at: Optional[float] = None
+
+    def iniciar_log(self, caminho) -> None:
+        """Grava TODAS as amostras validas em `caminho` (CSV, taxa nativa)."""
+        import os
+        pasta = os.path.dirname(str(caminho))
+        if pasta:
+            os.makedirs(pasta, exist_ok=True)
+        arquivo = open(str(caminho), "w", encoding="utf-8", newline="")
+        arquivo.write("pc_monotonic_s,esp_timestamp_us,roll_deg,pitch_deg,"
+                      "yaw_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps\n")
+        with self.lock:
+            self._log_file = arquivo
+            self.log_path = str(caminho)
+            self.log_rows = 0
+
+    def parar_log(self) -> None:
+        with self.lock:
+            arquivo, self._log_file = self._log_file, None
+        if arquivo is not None:
+            try:
+                arquivo.flush()
+                arquivo.close()
+            except OSError:
+                pass
+
+    def estatisticas(self) -> dict:
+        """Contagem, idade, maior lacuna e lacunas > 1 s desta porta."""
+        agora = time.monotonic()
+        with self.lock:
+            ultimo = self.last_at
+            primeiro = self.first_at
+            return {
+                "porta": self.port,
+                "amostras": int(self.count),
+                "linhas_log": int(self.log_rows),
+                "log": self.log_path,
+                "idade_s": (None if ultimo is None else round(agora - ultimo, 3)),
+                "taxa_media_hz": (None if (primeiro is None or ultimo is None
+                                           or ultimo <= primeiro)
+                                  else round((self.count - 1)
+                                             / (ultimo - primeiro), 2)),
+                "maior_lacuna_s": round(float(self.max_gap_s), 3),
+                "lacunas_maiores_1s": int(self.gaps_1s),
+            }
 
     def start(self) -> None:
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            # Buffer grande: com o processo do paradigma ocupado (GIL), os
+            # datagramas esperam aqui em vez de serem descartados pelo SO.
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF,
+                                   4 * 1024 * 1024)
+        except OSError:
+            pass
         self.socket.bind(("0.0.0.0", self.port))
         self.socket.settimeout(0.2)
         self.running = True
@@ -112,8 +180,30 @@ class ImuReceiver:
                     gyro_dps=gyro.astype(np.float64),
                 )
                 with self.lock:
+                    if self.last_at is not None:
+                        lacuna = received_at - self.last_at
+                        if lacuna > self.max_gap_s:
+                            self.max_gap_s = lacuna
+                        if lacuna > 1.0:
+                            self.gaps_1s += 1
+                    else:
+                        self.first_at = received_at
+                    self.last_at = received_at
                     self.latest = sample
                     self.count += 1
+                    if self._log_file is not None:
+                        try:
+                            self._log_file.write(
+                                f"{received_at:.6f},"
+                                + ",".join(f"{v:.6g}" if i else f"{int(v)}"
+                                           for i, v in enumerate(values[:10]))
+                                + "\n")
+                            self.log_rows += 1
+                            if received_at - self._log_flush_at > 0.5:
+                                self._log_file.flush()
+                                self._log_flush_at = received_at
+                        except (OSError, ValueError):
+                            pass
             except (OSError, UnicodeDecodeError, ValueError):
                 continue
 
@@ -126,6 +216,7 @@ class ImuReceiver:
         if self.socket is not None:
             self.socket.close()
         self.socket = None
+        self.parar_log()
 
 
 def rotation_matrix(roll_deg: float, pitch_deg: float, yaw_deg: float) -> np.ndarray:
@@ -1100,6 +1191,26 @@ class ImuBank:
             }
         return blocos
 
+    def iniciar_log(self, prefixo):
+        """Log na taxa nativa: `<prefixo>_imu_R.csv` / `<prefixo>_imu_L.csv`.
+
+        Devolve {lado: caminho}. Cada lado tem o SEU arquivo (relogios
+        diferentes nunca se misturam no mesmo CSV).
+        """
+        caminhos = {}
+        for lado, _porta in self.portas:
+            sufixo = "R" if int(lado) == 1 else "L"
+            caminho = f"{prefixo}_imu_{sufixo}.csv"
+            self.receivers[lado].iniciar_log(caminho)
+            caminhos[int(lado)] = caminho
+        return caminhos
+
+    def estatisticas(self):
+        """{"direita"/"esquerda": estatisticas da porta} (JSON da sessao)."""
+        return {("direita" if int(lado) == 1 else "esquerda"):
+                self.receivers[lado].estatisticas()
+                for lado, _porta in self.portas}
+
     def resumo(self):
         """Uma linha por lado: porta, contagem e idade da ultima amostra."""
         partes = []
@@ -1110,3 +1221,101 @@ class ImuBank:
                           + ("" if idade is None else f", ultima ha "
                              f"{idade:.2f} s"))
         return " | ".join(partes)
+
+#: Sem pacote por mais que isto (s) => o lado e' considerado PERDIDO.
+IMU_WATCHDOG_TIMEOUT_S = 1.0
+
+
+class ImuWatchdog(threading.Thread):
+    """Vigia dos IMUs: alarma quando um lado fica > `timeout` s sem pacote.
+
+    Motivo (sessao 151734, 01/12/2026): o IMU esquerdo nunca foi lido (porta
+    4211 fora do comando) e o direito parou aos 478 s sem nenhum aviso -- a
+    sessao inteira terminou com 0/100 trials com IMU e ninguem soube durante a
+    aquisicao. Aqui cada lado e' vigiado a cada `periodo` s:
+      - lado que NUNCA mandou nada `timeout` s depois do start -> alarme;
+      - lado que parou de mandar -> alarme (uma vez por queda) + recuperacao;
+    `on_perdido(lado, idade_s)` / `on_recuperado(lado, duracao_s)` deixam o
+    paradigma gravar marcadores; `eventos` guarda tudo para o JSON da sessao.
+    Nunca derruba a sessao: so' avisa (o operador decide).
+    """
+
+    def __init__(self, bank, timeout=IMU_WATCHDOG_TIMEOUT_S, periodo=0.25,
+                 on_perdido=None, on_recuperado=None, avisar=print):
+        super().__init__(daemon=True, name="imu-watchdog")
+        self.bank = bank
+        self.timeout = float(timeout)
+        self.periodo = float(periodo)
+        self.on_perdido = on_perdido
+        self.on_recuperado = on_recuperado
+        self.avisar = avisar
+        self._parar = threading.Event()
+        self.perdido = {int(lado): False for lado in bank.lados}
+        self.desde = {int(lado): None for lado in bank.lados}
+        self.quedas = {int(lado): 0 for lado in bank.lados}
+        self.eventos = []
+        self._t0 = None
+
+    def stop(self):
+        self._parar.set()
+        if self.is_alive():
+            self.join(timeout=1.0)
+
+    @staticmethod
+    def _nome(lado):
+        return "direita" if int(lado) == 1 else "esquerda"
+
+    def verificar(self, agora=None):
+        """Uma rodada da vigia (separada do laco para os testes)."""
+        agora = time.monotonic() if agora is None else float(agora)
+        if self._t0 is None:
+            self._t0 = agora
+        for lado in self.bank.lados:
+            lado = int(lado)
+            idade = self.bank.idade_s(lado)
+            if idade is None:
+                idade = agora - self._t0      # nunca chegou nada
+            if idade > self.timeout and not self.perdido[lado]:
+                self.perdido[lado] = True
+                self.desde[lado] = agora - idade
+                self.quedas[lado] += 1
+                porta = dict(self.bank.portas).get(lado)
+                self.eventos.append({"tipo": "perdido", "lado": self._nome(lado),
+                                     "porta": porta,
+                                     "monotonic_s": round(agora, 6),
+                                     "idade_s": round(idade, 3)})
+                self.avisar(f"[imu] ALARME: IMU {self._nome(lado)} (udp "
+                            f"{porta}) SEM PACOTE ha {idade:.1f} s -- confira "
+                            "o ESP32/Wi-Fi/cabo. A sessao continua; o trecho "
+                            "fica marcado.")
+                if self.on_perdido is not None:
+                    try:
+                        self.on_perdido(lado, idade)
+                    except Exception:            # noqa: BLE001 - nunca derrubar
+                        pass
+            elif idade <= self.timeout and self.perdido[lado]:
+                self.perdido[lado] = False
+                duracao = agora - (self.desde[lado] or agora)
+                self.eventos.append({"tipo": "recuperado",
+                                     "lado": self._nome(lado),
+                                     "monotonic_s": round(agora, 6),
+                                     "duracao_s": round(duracao, 3)})
+                self.avisar(f"[imu] IMU {self._nome(lado)} voltou "
+                            f"(ficou {duracao:.1f} s sem pacote)")
+                if self.on_recuperado is not None:
+                    try:
+                        self.on_recuperado(lado, duracao)
+                    except Exception:            # noqa: BLE001
+                        pass
+
+    def run(self):
+        while not self._parar.wait(self.periodo):
+            try:
+                self.verificar()
+            except Exception:                    # noqa: BLE001
+                continue
+
+    def resumo(self):
+        return {"timeout_s": self.timeout, "quedas": {
+            self._nome(l): n for l, n in self.quedas.items()},
+            "eventos": list(self.eventos)}

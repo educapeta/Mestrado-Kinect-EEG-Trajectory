@@ -157,7 +157,7 @@ from PySide6.QtWidgets import (QApplication, QLabel, QMainWindow, QPushButton,
 from gpype.backend.core.io_node import IONode
 
 from gpype.common.constants import Constants
-from imu import ImuBank, ImuReceiver, parse_portas_imu
+from imu import ImuBank, ImuReceiver, ImuWatchdog, parse_portas_imu
 from body_joints_recorder import BodyJointsRecorder
 
 # Ritual de CALIBRACAO DOS IMUs no inicio de cada sessao (item 101): aviso por
@@ -431,6 +431,9 @@ CODE_HAND_SIDE_FLAG = 797
 #: Vigia do link (#15): queda/retorno da entrega de amostras do amplificador.
 CODE_LINK_LOST = 899
 CODE_LINK_OK = 898
+#: Vigia dos IMUs (01/12/2026): um lado ficou > 1 s sem pacote / voltou.
+CODE_IMU_LOST = 897
+CODE_IMU_OK = 896
 #: Codigo da MAO (compativel com o dataset anterior: 769 esq / 770 dir)
 CODE_HAND = {"esquerda": 769, "direita": 770}
 #: Codigo da CONDICAO (objeto x mao), emitido ~100 ms depois do codigo da mao
@@ -455,6 +458,8 @@ CODE_NAMES = {
     CODE_EYES_CLOSED: "baseline olhos fechados",
     CODE_LINK_LOST: "LINK EEG PERDIDO (sem amostras novas)",
     CODE_LINK_OK: "link EEG recuperado",
+    CODE_IMU_LOST: "IMU sem pacote > 1 s (lado no JSON)",
+    CODE_IMU_OK: "IMU voltou a mandar pacotes",
     CODE_MOVE_ONSET: "INICIO DO MOVIMENTO (onset detectado pelo Kinect)",
     CODE_TRIAL_CANCEL: "TRIAL CANCELADO pelo experimentador (descartado)",
     CODE_TRIAL_PRACTICE: "trial de PRATICA (instrucoes; nao conta na sessao)",
@@ -881,6 +886,9 @@ class SharedState:
         with self.lock:
             self.origin_ready = False
             self._origin_samples = []
+            self._origin_fontes = {}
+            self._origin_frames = 0
+            self.origin_qc = None
             self.arm_model_done = False
             self.origin_collect_until = time.monotonic() + seconds
         self.measure_arm = bool(measure_arm)
@@ -1347,6 +1355,37 @@ class VideoRecorder:
               f"{ {k: v for k, v in self.frames.items()} }", flush=True)
 
 
+#: QC da origem online (hibrido minimo, 01/12/2026). A origem online so' serve
+#: de referencia de UI/onset; a definitiva e' recalculada offline do video.
+ORIGEM_MIN_FRACAO_VALIDA = 0.5
+ORIGEM_MAX_P95_MM = 10.0
+
+
+def _qc_origem(amostras, fontes, quadros):
+    """Resumo da coleta da origem: fracao valida, dispersao e fontes.
+
+    mostras = array (n, 6) [x, y, z, roll, pitch, yaw]; ontes = contagem
+    por fonte de KT (kinect_depth, esqueletoSDK, triangulado...); quadros =
+    quadros do laco durante a janela. Veredito OK quando >= 50% dos quadros
+    tiveram mao 3D e o p95 da distancia a mediana <= 10 mm.
+    """
+    arr = np.asarray(amostras, dtype=float)
+    xyz = arr[:, :3]
+    mediana = np.median(xyz, axis=0)
+    dist = np.linalg.norm(xyz - mediana, axis=1)
+    p95 = float(np.percentile(dist, 95)) * 1000.0 if len(dist) else float("nan")
+    fracao = float(len(arr)) / float(max(int(quadros), len(arr), 1))
+    imu_ok = bool(np.isfinite(arr[:, 3:]).any()) if arr.shape[1] > 3 else False
+    ok = fracao >= ORIGEM_MIN_FRACAO_VALIDA and p95 <= ORIGEM_MAX_P95_MM
+    return {"amostras": int(len(arr)), "quadros": int(quadros),
+            "fracao_valida": round(fracao, 3), "p95_mm": round(p95, 2),
+            "std_mm": [round(float(v) * 1000.0, 2) for v in xyz.std(axis=0)],
+            "fontes": dict(fontes or {}), "imu_presente": imu_ok,
+            "veredito": "OK" if ok else "RUIM",
+            "nota": ("origem ONLINE (hibrido do Kinect): referencia de UI; "
+                     "a definitiva sai do video offline (janela 500-501)")}
+
+
 class TrackingThread(threading.Thread):
     """Rodape de kinect_imu_groundtruth rodando em thread propria.
 
@@ -1363,8 +1402,13 @@ class TrackingThread(threading.Thread):
     def __init__(self, state, imu, with_kinect=True, use_ik=True,
                  aux_indices=(0, 1), use_zeroing=True, marker_queue=None,
                  use_onset=True, show_window=True, use_athena=True,
-                 video_dir=None, video_fps=10.0):
+                 video_dir=None, video_fps=10.0, raw=None, tracking_hz=0.0):
         super().__init__(daemon=True)
+        #: Aquisicao RAW (01/12/2026): recebe o runtime do Kinect para gravar o
+        #: RGB a 30 fps em thread propria; o laco abaixo vira so' o hibrido
+        #: minimo (origem/onset) com teto de 	racking_hz.
+        self.raw = raw
+        self.tracking_hz = float(tracking_hz or 0.0)
         self.state = state
         self.imu = imu
         self.marker_queue = marker_queue    # p/ publicar o marcador 795 (onset)
@@ -1616,6 +1660,14 @@ class TrackingThread(threading.Thread):
                   "apenas (triangulacao stereo desligada, KT_* vem do "
                   "depth/esqueleto)", flush=True)
         self.tracker = gt.KinectHandTracker(aux_indices=self.aux_indices)
+        if self.raw is not None:
+            try:
+                self.raw.anexar_kinect(self.tracker.kinect,
+                                       self.tracker.color_width,
+                                       self.tracker.color_height)
+            except Exception as exc:            # noqa: BLE001
+                print(f"[raw] AVISO: RGB do Kinect NAO sera gravado: "
+                      f"{type(exc).__name__}: {exc}", flush=True)
         if self.video_dir is not None:
             try:
                 self.video = VideoRecorder(self.video_dir, fps=self.video_fps)
@@ -1785,7 +1837,16 @@ class TrackingThread(threading.Thread):
 
     def _loop_kinect(self):
         cv2 = self.cv2
+        periodo = (1.0 / self.tracking_hz) if self.tracking_hz > 0 else 0.0
+        proximo = time.monotonic()
         while self.running and not self.state.quit_flag:
+            if periodo:
+                # Teto do hibrido online (modo raw): o RGB a 30 fps e' gravado
+                # por outra thread; aqui so' origem/onset, ~15 Hz bastam.
+                espera = proximo - time.monotonic()
+                if espera > 0:
+                    time.sleep(espera)
+                proximo = max(proximo + periodo, time.monotonic())
             color, depth = self.tracker.frames()
             # Fase/cue do instante atual (antes das deteccoes): `arm_cue_side`
             # diz QUAL mao a trial pede. Com as duas maos visiveis, rastrear a
@@ -1869,7 +1930,7 @@ class TrackingThread(threading.Thread):
                         print(f"[tracking] erro no overlay extra: {exc}",
                               flush=True)
 
-            self._collect_origin(wrist3d, joints_all)
+            self._collect_origin(wrist3d, joints_all, source=source)
 
             # ---- video do movimento (priming da pausa em 0,5x) ----
             self._buffer_frame(color)
@@ -2444,7 +2505,7 @@ class TrackingThread(threading.Thread):
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, elbow_color, 2)
 
     # -------------------------------------------------------------- origem
-    def _collect_origin(self, wrist3d, joints_all=None):
+    def _collect_origin(self, wrist3d, joints_all=None, source=""):
         """Coleta a origem (10 s) e, no mesmo periodo, os ELOS do braco.
 
         A mao fica parada na mesa durante a calibracao: e o momento com menor
@@ -2456,12 +2517,23 @@ class TrackingThread(threading.Thread):
                 measure_arm = self.state.measure_arm
                 if active:
                     imu = self.imu.get_latest()
-                    if wrist3d is not None and imu is not None:
+                    # 01/12/2026: a origem NAO depende mais do IMU. Antes uma
+                    # amostra so' entrava com wrist3d E imu -- IMU morto (sessao
+                    # 151734) = origem nao definida mesmo com o Kinect vendo a
+                    # mao. Sem IMU o rpy entra NaN (nanmean abaixo).
+                    if wrist3d is not None:
+                        rpy = ((float(imu.roll_deg), float(imu.pitch_deg),
+                                float(imu.yaw_deg)) if imu is not None
+                               else (np.nan, np.nan, np.nan))
                         self.state._origin_samples.append(
                             (float(wrist3d[0]), float(wrist3d[1]),
-                             float(wrist3d[2]),
-                             float(imu.roll_deg), float(imu.pitch_deg),
-                             float(imu.yaw_deg)))
+                             float(wrist3d[2])) + rpy)
+                        fontes = getattr(self.state, "_origin_fontes", None)
+                        if fontes is None:
+                            fontes = self.state._origin_fontes = {}
+                        fontes[source or "?"] = fontes.get(source or "?", 0) + 1
+                    self.state._origin_frames = getattr(
+                        self.state, "_origin_frames", 0) + 1
                     if measure_arm:
                         self._sample_arm_links(joints_all)
                     return
@@ -2469,11 +2541,27 @@ class TrackingThread(threading.Thread):
                 samples = self.state._origin_samples
                 if len(samples) >= 10:
                     arr = np.asarray(samples, dtype=float)
-                    self.state.origin_xyz = arr[:, :3].mean(axis=0)
-                    self.state.origin_rpy = arr[:, 3:].mean(axis=0)
+                    # MEDIANA (robusta a quadro com a mao errada/mixed pixel
+                    # na borda da mao no depth); rpy com nan (IMU ausente).
+                    self.state.origin_xyz = np.median(arr[:, :3], axis=0)
+                    with np.errstate(all="ignore"):
+                        self.state.origin_rpy = np.nanmean(arr[:, 3:], axis=0)
+                    self.state.origin_qc = _qc_origem(
+                        arr, getattr(self.state, "_origin_fontes", {}),
+                        getattr(self.state, "_origin_frames", len(arr)))
+                    qc = self.state.origin_qc
                     print(f"[origem] definida em "
                           f"{np.round(self.state.origin_xyz, 4)} m "
-                          f"(amostras: {len(samples)})", flush=True)
+                          f"(amostras: {len(samples)}; validas "
+                          f"{qc['fracao_valida'] * 100:.0f}%; dispersao p95 "
+                          f"{qc['p95_mm']:.1f} mm; fontes {qc['fontes']}) -> "
+                          f"{qc['veredito']}", flush=True)
+                    if qc["veredito"] != "OK":
+                        print("[origem] AVISO: origem online RUIM -- serve so' "
+                              "de referencia de UI; a origem definitiva sai do "
+                              "video offline (janela 500-501). Se quiser, "
+                              "repita a sessao/origem com a mao bem visivel "
+                              "ao Kinect.", flush=True)
                 else:
                     print(f"[origem] AVISO: apenas {len(samples)} amostras "
                           "validas (Kinect/IMU falhando?); origem NAO definida",
@@ -5565,6 +5653,7 @@ class RecordingMuxer(IONode):
                 "nota_origem": ("KT_*/IMU_* sao RELATIVOS a esta origem "
                                 "apos o evento 501; antes disso sao "
                                 "absolutos. Origem = mao apoiada na mesa."),
+                "origem_qc": getattr(self._state, "origin_qc", None),
                 "modelo_braco": self._state.arm_model_info,
                 "nota": ("sample_index = indice (0-based) da primeira linha "
                          "do CSV em que o codigo aparece na coluna Marker"),
@@ -6404,6 +6493,42 @@ def _resolve_aux_cameras(valor):
 
 
 
+def _salvar_resumo_aquisicao(csv_name, raw, imu, imu_watchdog, motivo=""):
+    """Grava `<csv>_aquisicao.json`: IMUs (taxa, lacunas, quedas) + videos raw.
+
+    Arquivo pequeno e independente do JSON de eventos (que e' do muxer): e' o
+    que o QC pos-sessao le primeiro para saber se os sensores ficaram vivos.
+    Idempotente: a segunda chamada so' reescreve com o estado final.
+    """
+    caminho = os.path.splitext(str(csv_name))[0] + "_aquisicao.json"
+    dados = {"motivo_fim": motivo,
+             "gravado_em": time.strftime("%Y-%m-%dT%H:%M:%S"),
+             "imu": {}, "imu_vigia": {}, "videos_raw": None}
+    try:
+        dados["imu"] = imu.estatisticas()
+    except Exception as exc:                         # noqa: BLE001
+        dados["imu"] = {"erro": str(exc)}
+    try:
+        dados["imu_vigia"] = imu_watchdog.resumo()
+    except Exception as exc:                         # noqa: BLE001
+        dados["imu_vigia"] = {"erro": str(exc)}
+    if raw is not None:
+        try:
+            dados["videos_raw"] = {"pasta": str(raw.pasta),
+                                   "meta": str(raw.pasta / "meta.json"),
+                                   "status": raw.status(),
+                                   "alertas": list(raw.alertas)}
+        except Exception as exc:                     # noqa: BLE001
+            dados["videos_raw"] = {"erro": str(exc)}
+    try:
+        with open(caminho, "w", encoding="utf-8") as handle:
+            json.dump(dados, handle, ensure_ascii=False, indent=2,
+                      default=str)
+    except OSError as exc:
+        print(f"[aquisicao] AVISO: {caminho} nao gravado ({exc})", flush=True)
+    return caminho
+
+
 class CancelamentoGarantido:
     """Cancela a sessao e GARANTE a saida do processo (ESC/Ctrl+C/botao).
 
@@ -6674,6 +6799,25 @@ def parse_args():
     parser.add_argument("--video-fps", type=float, default=10.0,
                         help="FPS nominal dos videos (timestamps reais por "
                              "frame ficam no CSV; default 10)")
+    parser.add_argument("--aquisicao-raw", action="store_true",
+                        help=("AQUISICAO RAW (01/12/2026, recomendada): as "
+                              "webcams auxiliares e o RGB do Kinect sao "
+                              "gravados em threads proprias a ~30 fps com "
+                              "timestamp por quadro, SEM MediaPipe/ATHENA nas "
+                              "auxiliares. Online fica so' o hibrido minimo do "
+                              "Kinect (depth/esqueleto ~15 Hz) para origem "
+                              "(500/501) e onset (795). A pose 3D e' calculada "
+                              "OFFLINE. Substitui --gravar-videos"))
+    parser.add_argument("--raw-dir", default="",
+                        help=("Pasta dos videos raw (padrao: "
+                              "F:\\mestradopy_videos\\<sessao> quando o F: "
+                              "existe; senao <CSV>_videos)"))
+    parser.add_argument("--raw-largura", type=int, default=1280)
+    parser.add_argument("--raw-altura", type=int, default=720)
+    parser.add_argument("--raw-fps", type=float, default=30.0)
+    parser.add_argument("--tracking-hz", type=float, default=15.0,
+                        help=("Teto do laco do hibrido online do Kinect no "
+                              "modo raw (origem/onset). 0 = sem teto"))
     parser.add_argument("--sem-janela-tracking", action="store_true",
                         help=("NAO abre a janela de video do Kinect (OpenCV). "
                               "A medicao e a gravacao continuam identicas; "
@@ -6716,11 +6860,17 @@ def parse_args():
                               "(1 = direita, 2 = esquerda). Com dois IMUs "
                               "(um por mao) este valor e' ignorado: cada lado "
                               "vai para o seu bloco IMU_L_*/IMU_R_*"))
-    parser.add_argument("--imu-portas", default="4210",
+    parser.add_argument("--imu-portas", default="4210,4211",
                         help=("Portas UDP dos IMUs (ESP32), separadas por "
-                              "virgula: '4210' = um IMU (padrao); "
-                              "'4210,4211' = um por mao (direita, esquerda). "
-                              "Aceita o formato explicito '1:4210,2:4211'"))
+                              "virgula: '4210,4211' = um por mao (direita, "
+                              "esquerda; PADRAO desde 01/12/2026 -- a sessao "
+                              "151734 perdeu o IMU esquerdo por rodar so' com "
+                              "4210); '4210' = so' a direita. Aceita o formato "
+                              "explicito '1:4210,2:4211'"))
+    parser.add_argument("--sem-log-imu", action="store_true",
+                        help=("Nao grava o log dos IMUs na taxa nativa "
+                              "(<csv>_imu_R.csv / _imu_L.csv, todas as "
+                              "amostras do ESP32 com o relogio do PC)"))
     parser.add_argument("--sem-calibra-imu", action="store_true",
                         help=("pula o ritual de CALIBRACAO dos IMUs no inicio "
                               "da sessao (aviso por participante + reset do "
@@ -7126,6 +7276,12 @@ def main():
     # codec. Reconfigura para UTF-8 (sem efeito no console interativo).
     import sys
 
+    # GIL (01/12/2026): com tracking + muxer + Qt no mesmo processo, a thread
+    # de UDP dos IMUs esperava ate' 5 ms (intervalo padrao) por cada troca de
+    # GIL e nao dava conta de 2 x 68 pacotes/s (fumaca: 40-50% perdidos e
+    # atraso de segundos). Trocas mais frequentes resolvem a fila.
+    sys.setswitchinterval(0.0005)
+
     for _stream in (sys.stdout, sys.stderr):
         if hasattr(_stream, "reconfigure"):
             try:
@@ -7241,9 +7397,41 @@ def main():
     state.motion["imu_lado"] = int(getattr(args, "imu_lado", 1) or 1)
     #: ImuBank: '4210' = um IMU (comportamento antigo); '4210,4211' = um por mao
     #: (cada lado com o SEU receptor e a SUA fusao/zeragem).
-    imu = ImuBank(getattr(args, "imu_portas", "4210"))
+    imu = ImuBank(getattr(args, "imu_portas", "4210,4211"))
     imu.start()
     print(f"[imu] {imu.resumo()}", flush=True)
+    # LOG NA TAXA NATIVA + VIGIA (01/12/2026): o CSV de movimento so' ve o IMU
+    # no ritmo do laco de tracking; o log guarda TODAS as amostras do ESP32
+    # (relogio do PC = o dos marcadores) e o vigia alarma lado sem pacote.
+    imu_logs = {}
+    if not getattr(args, "sem_log_imu", False):
+        try:
+            imu_logs = imu.iniciar_log(os.path.splitext(str(csv_name))[0])
+            print("[imu] log na taxa nativa: " + " | ".join(
+                os.path.basename(c) for c in imu_logs.values()), flush=True)
+        except Exception as exc:                     # noqa: BLE001
+            print(f"[imu] AVISO: log nativo desligado ({exc})", flush=True)
+    marcar_imu = {"on": False}       # so' marca no EEG depois do pipeline.start
+
+    def _evento_imu(code, lado, **extra):
+        if not marcar_imu["on"]:
+            return
+        marker_queue.put({"code": int(code),
+                          "nome": CODE_NAMES.get(code, "?"),
+                          "hora": time.strftime("%H:%M:%S"),
+                          "monotonic_s": round(time.monotonic(), 6),
+                          "origem": "vigia_imu",
+                          "lado": "direita" if int(lado) == 1 else "esquerda",
+                          **extra})
+
+    imu_watchdog = ImuWatchdog(
+        imu,
+        on_perdido=lambda lado, idade: _evento_imu(
+            CODE_IMU_LOST, lado, idade_s=round(float(idade), 3)),
+        on_recuperado=lambda lado, dur: _evento_imu(
+            CODE_IMU_OK, lado, duracao_s=round(float(dur), 3)),
+        avisar=lambda msg: print(msg, flush=True))
+    imu_watchdog.start()
 
     app = gp.MainApp(caption="Gravacao ME/MI - Execucao e Imaginacao Motora")
     pipeline = gp.Pipeline()
@@ -7264,6 +7452,43 @@ def main():
     session_meta = _build_session_meta(args, trials, args.source, csv_name,
                                        events_name, motion_name,
                                        priming_dir=priming_dir)
+    # ---- AQUISICAO RAW (01/12/2026): videos a ~30 fps, pose OFFLINE ----
+    raw = None
+    if getattr(args, "aquisicao_raw", False):
+        from aquisicao_raw import ProcessoRaw, pasta_padrao_videos
+        nome_sessao = Path(str(csv_name)).stem
+        raw_dir = (Path(args.raw_dir) if getattr(args, "raw_dir", "")
+                   else pasta_padrao_videos(nome_sessao, csv_name))
+        # O gravador roda em SUBPROCESSO (ver aquisicao_raw.ProcessoRaw): no
+        # mesmo processo o GIL derrubava o Kinect RGB para 13 fps.
+        raw = ProcessoRaw(
+            raw_dir, aux_indices=_resolve_aux_cameras(args.aux_cameras),
+            largura=args.raw_largura, altura=args.raw_altura,
+            fps=args.raw_fps, kinect=not args.sem_kinect,
+            notas=["gravado pelo eeg_motor_paradigm --aquisicao-raw"],
+            extra_meta={"eeg_csv_pedido": str(csv_name),
+                        "eventos_json_pedido": str(events_name),
+                        "participante": args.participante,
+                        "sessao": args.sessao,
+                        "imu_logs": imu_logs},
+            avisar=lambda msg: print(msg, flush=True))
+        print(f"[raw] videos -> {raw_dir}", flush=True)
+        # Webcams + RGB do Kinect abertos pelo FILHO antes do tracking abrir o
+        # Kinect aqui (nota de 01/12/2026: Kinect primeiro saturava o USB).
+        raw.iniciar()
+    session_meta["aquisicao"] = {
+        "modo": "raw" if raw is not None else "tracking_online_legado",
+        "pose_offline": raw is not None,
+        "videos_dir": None if raw is None else str(raw.pasta),
+        "imu_portas": getattr(args, "imu_portas", ""),
+        "imu_logs": imu_logs,
+        "nota": ("KT_*/PALM_*/ARM_* do CSV de movimento vem do hibrido "
+                 "online do Kinect (depth/esqueleto): auxiliares de UI/"
+                 "origem/onset, NAO ground truth. A pose 3D sai do "
+                 "processamento offline dos videos raw."
+                 if raw is not None else
+                 "modo legado: tracking online com MediaPipe nas auxiliares"),
+    }
     muxer = RecordingMuxer(marker_queue, state, hold_s=args.hold_sec,
                            fs=args.fs, events_path=events_name,
                            write_motion=MOTION_IN_EEG_CSV,
@@ -7318,24 +7543,40 @@ def main():
 
     # ---- videos opcionais das tres vistas (reprocessamento offline) ----
     videos_dir = None
-    if getattr(args, "gravar_videos", False):
+    if getattr(args, "gravar_videos", False) and raw is None:
         if getattr(args, "videos_dir", ""):
             videos_dir = Path(args.videos_dir)
         else:
             videos_dir = Path(str(csv_name)).with_suffix("")
             videos_dir = videos_dir.parent / (videos_dir.name + "_videos")
         print(f"[video] destino: {videos_dir}", flush=True)
+    elif getattr(args, "gravar_videos", False):
+        print("[video] --gravar-videos ignorado: --aquisicao-raw ja' grava as "
+              "3 vistas a ~30 fps", flush=True)
+    if raw is not None:
+        # HIBRIDO MINIMO: o tracking online fica so' com o Kinect (MediaPipe
+        # no RGB do Kinect + depth/esqueleto) para origem/onset; as auxiliares
+        # sao da AquisicaoRaw (nenhum MediaPipe/ATHENA nelas).
+        aux_tracking = ()
+        print("[raw] tracking online = hibrido minimo do Kinect (origem/"
+              f"onset, teto {args.tracking_hz:g} Hz); MediaPipe/ATHENA nas "
+              "auxiliares DESLIGADOS (pose offline)", flush=True)
+    else:
+        aux_tracking = _resolve_aux_cameras(args.aux_cameras)
     tracking = TrackingThread(state, imu, with_kinect=not args.sem_kinect,
                               use_ik=not args.sem_ik,
-                              aux_indices=_resolve_aux_cameras(
-                                  args.aux_cameras),
+                              aux_indices=aux_tracking,
                               use_zeroing=not args.sem_zeroing,
                               marker_queue=marker_queue,
                               use_onset=not args.sem_onset,
                               show_window=not args.sem_janela_tracking,
-                              use_athena=not args.sem_athena,
+                              use_athena=(not args.sem_athena
+                                          and raw is None),
                               video_dir=videos_dir,
-                              video_fps=getattr(args, "video_fps", 10.0))
+                              video_fps=getattr(args, "video_fps", 10.0),
+                              raw=raw,
+                              tracking_hz=(args.tracking_hz
+                                           if raw is not None else 0.0))
 
     # ------------------------------------------------- controle da sessao
     # Cancelamento de emergencia (ESC/Ctrl+C/botao): as listas sao preenchidas
@@ -7459,6 +7700,10 @@ def main():
         impedance_monitor.medir_agora(tentativas=4)
     pipeline.start()
     watchdog.start()
+    marcar_imu["on"] = True          # quedas de IMU viram marcadores 897/896
+    if raw is not None:
+        raw.iniciar_monitor(periodo_s=60.0,
+                            avisar=lambda msg: print(msg, flush=True))
     motion_recorder = MotionRecorder(state, motion_name, hz=args.mov_hz,
                                      fs=args.fs)
     motion_recorder.start()
@@ -7479,10 +7724,19 @@ def main():
     # Ordem da parada de EMERGENCIA (ver `CancelamentoGarantido`). Fica AQUI
     # (depois de tudo existir) porque as funcoes de parada sao resolvidas na hora
     # do `extend`: referenciar `motion_recorder` antes da criacao daria NameError.
+    resumo_aquisicao = lambda motivo: _salvar_resumo_aquisicao(  # noqa: E731
+        csv_name, raw, imu, imu_watchdog, motivo)
+    paradas.append(("pipeline de EEG", pipeline.stop))
+    if raw is not None:
+        # Logo depois do EEG: os escritores precisam esvaziar a fila e fechar
+        # o container (um MP4 sem release() fica ilegivel).
+        paradas.append(("videos raw", lambda: raw.encerrar("cancelado")))
+        cancelamento.grace_s = max(cancelamento.grace_s, 15.0)
     paradas.extend([
-        ("pipeline de EEG", pipeline.stop),
         ("gravador de movimento", motion_recorder.stop),
         ("vigia de link", watchdog.stop),
+        ("vigia dos IMUs", imu_watchdog.stop),
+        ("resumo da aquisicao", lambda: resumo_aquisicao("cancelado")),
         ("imu (UDP)", imu.stop),
     ])
     if body_recorder is not None:
@@ -7499,9 +7753,13 @@ def main():
         app.run()
     finally:
         pipeline.stop()
+        if raw is not None:
+            raw.encerrar("fim")
         controller.stop()
         motion_recorder.stop()
         watchdog.stop()
+        imu_watchdog.stop()
+        resumo_aquisicao("fim")
         if impedance_monitor is not None:
             impedance_monitor.stop()
         if body_recorder is not None:
@@ -7529,7 +7787,10 @@ def main():
               f"  Priming    -> {priming_dir or '(nao salvo)'} "
               f"({tracking.clips_saved} clipes, "
               f"{tracking.clips_bytes / (1024.0 * 1024.0):.1f} MB)\n"
-              f"  Vigia EEG  -> {watchdog.perdas} queda(s) de link detectada(s)")
+              f"  Vigia EEG  -> {watchdog.perdas} queda(s) de link detectada(s)\n"
+              f"  IMUs       -> {imu.resumo()} | quedas "
+              f"{imu_watchdog.resumo()['quedas']}\n"
+              f"  Videos raw -> {raw.pasta if raw is not None else '(nao)'}")
         if not args.sem_questionario:
             respostas = _ask_participant(args)
             _write_participant_file(actual_csv or csv_name, session_meta,
