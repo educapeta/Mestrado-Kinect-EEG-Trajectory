@@ -621,9 +621,16 @@ def _abre_camera(index: int, config: RecordConfig, *, exposicao: Optional[float]
             f"camera auxiliar indice {index} nao abriu (DirectShow). "
             "Confira o USB/nome em `tools/problemas`/camera_names e tente "
             "outro --aux-indices.")
-    camera_uvc.define_modo(cap, config.width, config.height, mjpeg=mjpeg)
+    # ORDEM CRITICA (medida em 01/12/2026): FPS ANTES do fourcc. O
+    # `cap.set(CAP_PROP_FPS)` DEPOIS de define_modo faz o driver renegociar e
+    # voltar para YUY2 (720p ~7-9 fps), mesmo com MJPG pedido. O app Camera do
+    # Windows roda em modo comprimido e por isso parece muito mais rapido.
     try:
         cap.set(cv2.CAP_PROP_FPS, float(config.fps))
+    except Exception:                               # pragma: no cover
+        pass
+    camera_uvc.define_modo(cap, config.width, config.height, mjpeg=mjpeg)
+    try:
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
     except Exception:                               # pragma: no cover
         pass
@@ -631,7 +638,7 @@ def _abre_camera(index: int, config: RecordConfig, *, exposicao: Optional[float]
     try:
         if travar_exposicao:
             uvc_report = camera_uvc.trava_exposicao(
-                cap, exposicao=exposicao, ganho=ganho, fps=config.fps,
+                cap, exposicao=exposicao, ganho=ganho, fps=None,
                 rotulo=f"aux{index}") or {}
         else:
             uvc_report = {"fourcc": camera_uvc.le_fourcc(cap),
