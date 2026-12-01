@@ -17,7 +17,9 @@ RAIZ = Path(__file__).resolve().parents[2]
 
 ARQUIVOS_PERMITIDOS = {
     ".gitignore",
-    "HISTORICO_ITERACOES.txt",   # atalho de compatibilidade (hardlink)
+    "AGENTS.md",                 # instrucoes comuns a todos os agentes
+    "CLAUDE.md",                 # importa o AGENTS.md (Claude Code)
+    "HISTORICO_ITERACOES.txt",   # atalho legado; o canonico e' docs/guias/
     "README.md",
     "pyproject.toml",
     "requirements.txt",
