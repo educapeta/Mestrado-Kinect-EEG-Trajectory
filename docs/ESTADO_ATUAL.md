@@ -32,6 +32,7 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 | Pausa entre blocos | indeterminada até ESPAÇO (`--pausa-bloco-sec 0`), sem contagem | `src/mestradopy/core/eeg_motor_paradigm.py` |
 | Fase de sincronização | 3 palmas (785; EEG+vídeo+IMU); analisador criado, **ainda não validado em sessão** | `src/mestradopy/tools/analisa_sincronia_palma.py` |
 | Sessão teste 01/12 (3 eletrodos) | 100 trials; 3 vídeos; par aux0/aux1 **45%** na ME; 31/100 trials com par <20%; enquadramento/oclusão; palma no vídeo ±31 ms | `docs/validation/SESSAO_TESTE_3ELETRODOS_20261201.md` |
+| Avaliação independente da sessão 01/12 | 6,2 Hz = laço serial de tracking (não as câmeras); mão do cue visível nas 2 auxiliares em 75% da ME, <1% perto da borda; **calibração estéreo inválida no dia** (reprojeção do par 23,7 px); **0/100 trials com IMU** (esquerdo não lido, direito caiu aos 478 s); yaw +4,5°/min. Sessão = teste técnico, não ground truth | `docs/validation/AVALIACAO_INDEPENDENTE_SESSAO_151734_20261201.md` |
 | IMUs das duas mãos (01/12) | portas 4210=direita / 4211=esquerda; ~54–62 Hz; jitter 6–8 ms; idade <0,02 s; ambos recebendo | `tools/teste_imu_dois_esp32.py` + `tools/diagnostico_hotspot.py` |
 
 ## Resultados negativos (registrar na tese)
@@ -67,7 +68,11 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
     captura dedicada a 30 Hz para o ground truth final.
 12. Decidir se o vídeo de hoje fica ligado na sessão completa ou só no teste
     reduzido (CPU/IO e espaço em disco).
-13. Confirmar fisicamente o lado das luvas (mover só a direita/depois só a
+13. Próxima sessão: `--imu-portas 4210,4211` (sem isso o IMU esquerdo não é
+    lido) e alarme de pacote; recalibrar aux0, aux1 e o par entre elas com QC
+    de reprojeção em mãos; usar o RGB do Kinect como 3ª vista; separar captura
+    a 30 fps do processamento (ver avaliação independente de 01/12).
+13b. Confirmar fisicamente o lado das luvas (mover só a direita/depois só a
     esquerda em `tools/teste_imu_dois_esp32.py`); as portas 4210/4211 estão
     corretas no software, mas o hardware pode estar trocado.
 14. Reposicionar as auxiliares: a aux1 atual corta a mão/bola no bordo inferior
