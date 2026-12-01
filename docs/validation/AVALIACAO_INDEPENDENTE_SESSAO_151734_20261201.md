@@ -240,3 +240,26 @@ nas auxiliares não é confiável (o esqueleto está em *camera space* do SDK, n
 referencial óptico do RGB usado na calibração); as conclusões acima usam
 apenas as partes de taxa, IMU e geometria desse script, e os outros scripts
 para cobertura e calibração.
+
+## Adendo (01/12, após retorno do usuário)
+
+- **Calibração usada:** o SHA1 gravado no `meta` da sessão confere com os
+  arquivos de 19/11 em `configs/calibracao/` (`stereo_calibration.npz`
+  `46d624eb…`). Procurei calibrações estéreo mais recentes em
+  `C:\mestradopy` (inclusive histórico do git), `C:\Users\Usuario` e `D:` (qualquer
+  `.npz` com rotação/translação depois de 19/11): **não há**. As câmeras foram
+  mexidas depois de 30/11, então a sessão rodou com calibração desatualizada.
+  Para refazer o par offline com outra calibração:
+  `par_offline_todas_combinacoes.py --cal-dir <pasta> --sufixo _novo`.
+- **IMU direito:** o usuário encontrou o flat cable rompido no SDA. A deriva de
+  +4,5°/min foi medida nesse sensor e pode estar inflada pela falha; repetir o
+  teste estático de 10 min nos dois IMUs depois do reparo.
+- **Reset de yaw híbrido (proposta):** sem magnetômetro o yaw sempre deriva; a
+  correção tem de vir de uma referência externa. (a) Online, barato: re-zerar o
+  yaw em cada repouso/home do trial (mão apoiada na mesa na mesma pose; ZUPT +
+  “pose conhecida”), o que limita o erro a ~0,3–1° por trial de 14 s.
+  (b) Offline: estimar o bias de yaw por trial com a orientação da palma vinda
+  das câmeras (triangulação multivista a 30 fps) e corrigir o IMU com filtro
+  complementar/Kalman; o IMU preenche as oclusões, as câmeras anulam a deriva.
+  Para isso o IMU precisa ser gravado na taxa nativa com o `timestamp_us` do
+  ESP32.

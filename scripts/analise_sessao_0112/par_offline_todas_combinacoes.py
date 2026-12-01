@@ -10,11 +10,19 @@ from pathlib import Path
 import cv2, numpy as np, pandas as pd
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 RAIZ = Path(__file__).resolve().parents[2]
-OUT = RAIZ / "outputs/visao/avaliacao_151734_claude"; CAL = RAIZ / "configs/calibracao"
+import argparse
+_ap = argparse.ArgumentParser()
+_ap.add_argument("--cal-dir", default=str(RAIZ / "configs/calibracao"),
+                 help="pasta com stereo_calibration.npz (aux0) e stereo_calibration_aux1.npz")
+_ap.add_argument("--aux0", default="stereo_calibration.npz")
+_ap.add_argument("--aux1", default="stereo_calibration_aux1.npz")
+_ap.add_argument("--sufixo", default="", help="sufixo dos arquivos de saida")
+ARGS = _ap.parse_args()
+OUT = RAIZ / "outputs/visao/avaliacao_151734_claude"; CAL = Path(ARGS.cal_dir)
 G = RAIZ / "gravacoes"; S = "gravacao_MEMI_S01_s1_20261201_151734"
 def cal(f):
     d = np.load(CAL / f); return d["auxiliary_matrix"].reshape(3, 3), d["auxiliary_dist"].ravel(), d["rotation"].reshape(3, 3), d["translation"].ravel()
-K0, D0, R0, T0 = cal("stereo_calibration.npz"); K1, D1, R1, T1 = cal("stereo_calibration_aux1.npz")
+K0, D0, R0, T0 = cal(ARGS.aux0); K1, D1, R1, T1 = cal(ARGS.aux1)
 Rab = R1 @ R0.T; Tab = T1 - Rab @ T0
 d = {i: dict(np.load(OUT / f"maos_aux{i}.npz")) for i in (0, 1)}
 tf = d[0]["t"]; n = len(tf)
@@ -68,7 +76,7 @@ for r in tr.itertuples():
     tem = np.isin(s, fr[ok & (lado_x == g)])
     lin.append({"n": r.n, "cond": r.cond, "par_online_%": 100 * np.mean(src[s] == 1),
                 "par_offline_cue_%": 100 * tem.mean(), "par_offline_qualquer_%": 100 * np.mean(best_err[s] <= 20)})
-pt = pd.DataFrame(lin); pt.to_csv(OUT / "par_offline_por_trial.csv", index=False, float_format="%.1f")
+pt = pd.DataFrame(lin); pt.to_csv(OUT / f"par_offline_por_trial{ARGS.sufixo}.csv", index=False, float_format="%.1f")
 me = np.concatenate([np.where((tf >= r.ini) & (tf <= r.fim))[0] for r in tr.itertuples()])
 res = {"reproj_melhor_combinacao_px_p25_50_75_90_ME": np.nanpercentile(best_err[me], [25, 50, 75, 90]).round(1).tolist(),
        "frac_ME_com_alguma_mao_<=20px": float(np.mean(best_err[me] <= 20)),
@@ -83,8 +91,8 @@ for a, b in [(0, 5), (0, 17), (5, 17), (0, 9)]:
     L = np.linalg.norm(Xok[:, a] - Xok[:, b], axis=1) * 100; med = np.median(L)
     oss[f"{a}-{b}"] = {"mediana_cm": round(float(med), 2), "cv_robusto_%": round(float(1.4826 * np.median(np.abs(L - med)) / med * 100), 1)}
 res["ossos_palma_validos"] = oss
-(OUT / "par_offline.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
+(OUT / f"par_offline{ARGS.sufixo}.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
 print(json.dumps(res, indent=1, ensure_ascii=False))
 fig, ax = plt.subplots(figsize=(6, 4)); ax.hist(best_err[me][np.isfinite(best_err[me])], bins=100, range=(0, 100))
 ax.axvline(20, color="r", ls="--", label="gate 20 px"); ax.set_xlabel("reprojecao do par (px), melhor combinacao de maos, ME"); ax.legend()
-fig.tight_layout(); fig.savefig(OUT / "reprojecao_par_offline.png", dpi=110)
+fig.tight_layout(); fig.savefig(OUT / f"reprojecao_par_offline{ARGS.sufixo}.png", dpi=110)
