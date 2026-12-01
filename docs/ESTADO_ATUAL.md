@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-**Última atualização:** 01/12/2026 [Claude]
+**Última atualização:** 01/12/2026 [Claude + DeepSeek]
 **Regra:** uma página. Quem terminar uma tarefa atualiza este arquivo
 (ver `AGENTS.md`). Detalhes ficam nos relatórios e no histórico.
 
@@ -9,12 +9,14 @@
 | Tarefa | Agente | Branch | Desde |
 |---|---|---|---|
 | Organizar biblioteca Citavi → `docs/literature/` | Claude | — | 01/12/2026 |
+| Teste de aquisição do protocolo 4x4x4x2 (vídeo + ATHENA + palma) | DeepSeek/usuário | main | 01/12/2026 |
 
 ## Resumo em uma frase
 
-Aquisição e ground truth prontos para coletar no protocolo 4x4x4x2, mas ainda
-não há nenhuma sessão real com EEG 32 canais + pose; nenhuma rede de pose foi
-validada.
+O trial 4x4x4x2 está pronto para teste de bancada: ground truth multicam
+(aux0/aux1) com gate ATHENA, gravação opcional de vídeo das 3 vistas e pausa
+indefinida; ainda não há sessão real com EEG 32 canais + pose.
+
 
 ## O que está validado
 
@@ -26,6 +28,9 @@ validada.
 | Ground truth par aux0/aux1 | erro 1,79 cm em 0,5 m; CV rigidez 2,2% | `docs/validation/MULTICAM_VALIDATION_20261130.md` |
 | Gate ATHENA de lateralidade | pares válidos 23% → 77%; 0 swaps; 73/73 checks | `docs/validation/LATERALIDADE_ATHENA_20261130.md` |
 | Preflight de aquisição (30/11) | aux0 1,70 px; aux1 1,32 px; Kinect 41,6 fps | `docs/validation/MULTICAM_PARADIGM_20261130.md` |
+| Gravação de vídeo no trial | Kinect RGB + aux0/aux1 + timestamps; meta lido pelo `handmvnet_video_process` (teste local OK) | `docs/guias/RUNBOOK_AQUISICAO_4X4X4X2.md` |
+| Pausa entre blocos | indeterminada até ESPAÇO (`--pausa-bloco-sec 0`), sem contagem | `src/mestradopy/core/eeg_motor_paradigm.py` |
+| Fase de sincronização | 3 palmas com marcador 785; video + IMU; analisador criado, **ainda não validado em sessão** | `src/mestradopy/tools/analisa_sincronia_palma.py` |
 
 ## Resultados negativos (registrar na tese)
 
@@ -35,24 +40,35 @@ validada.
 
 ## Pendências conhecidas
 
-1. Primeira sessão real do protocolo 2.2-pose-4x4x4x2 (100 trials, 4 classes).
+1. Primeira sessão real do protocolo 2.2-pose-4x4x4x2 (100 trials, 4 classes) —
+   teste de bancada marcado para 01/12/2026.
 2. Registrar EMG para descartar contaminação muscular no FBCSP.
 3. Implementar SAND-Pose (`pose_dataset.py`, `sand_pose_model.py`,
    `sand_pose_treino.py`, testes) — especificado, não implementado.
-4. Corrigir bug do CIACNet no piloto (`finetune.py` usa o fold de treino como
-   teste) e rodar de novo.
+4. CIACNet no piloto: conferir o vazamento treino/teste já corrigido e
+   reproduzir o resultado antes de usar na tese.
 5. Repetir o protocolo de 0,5 m 3–5 vezes com o gate ATHENA; validar
    orientação e abertura.
 6. Ruído de 60 Hz (84–99 µV no desktop): terra/referência; operar na bateria.
 7. Confirmar status do CEP (prazo de submissão era 19/11/2026 para a reunião de
-   07/12/2026) — perguntar ao usuário.
+   07/12/2026) — perguntar ao usuário. **Sem CEP, não coletar participante.**
 8. Congelar a duração ME/MI: o cronograma fala em 8 s; o runbook vigente usa
    4 s + 4 s.
 9. Higiene: `tools/roda_testes.py` com caminhos antigos; laudo pós-sessão
    consolidado ainda pendente.
+10. Validar a fase de 3 palmas (marcador 785) na primeira sessão: conferir
+    offset EEG↔IMU e EEG↔frame de vídeo com
+    `tools/analisa_sincronia_palma.py`.
+11. Verificar o FPS **real** dos vídeos na primeira sessão; `--video-fps` é
+    nominal e a gravação ocorre no ritmo do tracking. Se ficar <10 Hz, avaliar
+    captura dedicada a 30 Hz para o ground truth final.
+12. Decidir se o vídeo de hoje fica ligado na sessão completa ou só no teste
+    reduzido (CPU/IO e espaço em disco).
 
 ## Próximos passos (ordem sugerida)
 
 1. Biblioteca Citavi → `docs/literature/` (artigos de arquitetura/rede neural).
+   Arquitetura consolidada (proposta, 01/12): `docs/ARQUITETURA_SAND_POSE_CONSOLIDADA.md`;
+   próximo passo de rede = gates E1/E3 no WAY-EEG-GAL antes de implementar o SAND-Pose.
 2. Sessão real 4x4x4x2 + QC (`docs/guias/RUNBOOK_AQUISICAO_4X4X4X2.md`).
 3. SAND-Pose com dados sintéticos, depois com a sessão real.

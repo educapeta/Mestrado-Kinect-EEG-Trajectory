@@ -11055,3 +11055,31 @@ ITEM 231 (23/11/2026) - REVISAO INDEPENDENTE DA BRANCH DE RUIDO
 - Proximo: sessao unica com A-E repetidos/randomizados, F (bateria+perto+tela
   off), D<->E alternado, watchdog de std/fluxo.
 - Relatorio: docs/validation/REVISAO_BRANCH_RUIDO_20261123.md.
+
+================================================================================
+ITEM 232 (01/12/2026) [DeepSeek] - PARADIGMA 4x4x4x2: VIDEO, PAUSA E SINCRONIA
+================================================================================
+- PARADIGMA: trial 2.2-pose-4x4x4x2 preservado (ME 4 s + pausa 4 s + MI 4 s
+  + pausa 2 s; 4 classes; 100 trials/sessao; 4 blocos).
+- GROUND TRUTH: par aux0/aux1 primario no tracking; Kinect+auxiliar e
+  depth/esqueleto sao fallback. Gate ATHENA no tracking ao vivo (Pose a cada
+  3 frames, gate 80 px) com fallback automatico se o modelo nao carregar.
+- VIDEO: NOVO --gravar-videos grava kinect_rgb.mp4 + aux0.mp4 + aux1.mp4,
+  timestamps por frame e meta.json no formato lido por
+  handmvnet_video_process; geometria auxiliar ja espelhada como no tracking.
+  Falha de codec/disco desativa a gravacao e NAO derruba a aquisicao.
+- PAUSA: --pausa-bloco-sec 0 (default) deixa a pausa entre blocos
+  INDETERMINADA; a tela espera ESPACO, sem contagem regressiva.
+- SINCRONIA: apos os baselines, 3 palmas guiadas por BIPE; cada BIPE emite
+  CODE_SYNC_CLAP=785 no EEG. A palma aparece no Kinect/auxiliares e gera
+  pico de aceleracao no IMU. NOVO tools/analisa_sincronia_palma.py compara
+  marcador EEG, pico do IMU e frame/timestamp de cada video.
+- TESTES: PARADIGM_OK 11/11; HANDMVNET_VIDEO_OFFLINE_OK 73/73; preflight
+  PREFLIGHT_AQUISICAO_OK (aux0 1,699 px; aux1 1,315 px; Kinect ~40 fps).
+- OBS: --video-fps e' apenas o FPS nominal do arquivo; a gravacao ocorre no
+  ritmo do tracking (pode ser <10 Hz). O IMU tem resolucao de 1/MOTION_HZ e
+  e' a referencia fina para o offset; o video (10 fps = 100 ms) e' visual.
+- PENDENTE: primeira sessao real, validar a fase de palmas no CSV/JSON/video,
+  medir FPS real dos videos e confirmar CEP antes de participante.
+- Arquivos: core/eeg_motor_paradigm.py; tools/analisa_sincronia_palma.py;
+  docs/guias/RUNBOOK_AQUISICAO_4X4X4X2.md.

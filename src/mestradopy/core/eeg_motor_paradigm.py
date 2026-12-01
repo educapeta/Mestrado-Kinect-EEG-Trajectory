@@ -324,6 +324,12 @@ BASELINE_BEEP_INICIO_HZ = 880
 BASELINE_BEEP_FIM_HZ = 660
 BASELINE_BEEP_MS = 200
 BASELINE_GAP_SEC = 0.6          # pausa entre o BIP de fim e o inicio da proxima
+#: Fase de sincronizacao EEG<->video: 3 palmas guiadas por BIPE. Cada BIPE
+#: emite um marcador 785 no EEG; a palma correspondente aparece no Kinect e
+#: nas auxiliares. Serve para medir o offset real entre os arquivos.
+SYNC_PALMA_COUNT = 3
+SYNC_PALMA_DELAY_SEC = 2.0
+SYNC_PALMA_INTERVAL_SEC = 2.0
 BASELINE_INSTRUCAO = (
     "A SEGUIR: CALIBRAÇÃO DE OLHOS FECHADOS E DEPOIS ABERTOS.\n\n"
     "Quando clicar ESPAÇO vamos começar.\n\n"
@@ -346,6 +352,10 @@ CODE_SESSION_END = 32765
 CODE_EYES_OPEN = 276
 CODE_EYES_CLOSED = 277
 CODE_BASELINE_REST = 784
+#: BIPE de sincronizacao (palma): o marcador e' emitido no mesmo instante do
+#: bipe. O EEG, o IMU (accel/gyro) e o video da palma usam esse instante como
+#: referencia para medir o offset entre os arquivos.
+CODE_SYNC_CLAP = 785
 CODE_TRIAL = 768
 CODE_ORIGIN_START = 500
 CODE_ORIGIN_END = 501
@@ -425,6 +435,7 @@ CODE_NAMES = {
     CODE_TRIAL_PRACTICE: "trial de PRATICA (instrucoes; nao conta na sessao)",
     CODE_HAND_SIDE_FLAG: "mao ativa do CUE mantida (detector viu o lado oposto)",
     CODE_BASELINE_REST: "baseline repouso ativo",
+    CODE_SYNC_CLAP: "bipe de sincronizacao (palma; EEG+video+IMU)",
     CODE_TRIAL: "inicio do trial (repouso/home)",
     CODE_ORIGIN_START: "inicio calibracao de origem",
     CODE_ORIGIN_END: "fim calibracao de origem",
@@ -4577,7 +4588,10 @@ class _ParadigmController(QObject):
 
     def _run_next_baseline(self):
         if not self._baseline_steps:
-            self._origin_calibration()
+            if self._cfg.get("sync_palma", True):
+                self._sync_palma_start()
+            else:
+                self._origin_calibration()
             return
         label, code, seconds = self._baseline_steps.pop(0)
         self._emit(code)
@@ -4597,6 +4611,46 @@ class _ParadigmController(QObject):
             self._schedule(BASELINE_GAP_SEC * 1000, self._run_next_baseline)
 
         self._start_pause_phase(seconds, prefixo, _terminou_etapa)
+
+    # --- sincronizacao EEG/video/IMU por palmas ---
+    def _sync_palma_start(self):
+        """Tres palmas guiadas por BIPE para alinhar EEG, video e IMU.
+
+        Cada BIPE emite CODE_SYNC_CLAP (785) no EEG e toca o bipe no mesmo
+        instante. A palma aparece no Kinect/auxiliares e gera um pico de
+        aceleracao no IMU da mao; depois da sessao comparamos os tres relogios
+        pelo instante do bipe.
+        """
+        self._sync_palma_i = 0
+        self._state.set_phase(PHASE_IDLE, message="Sincronizacao por palmas")
+        self._window.show_message(
+            "SINCRONIZACAO\n\n"
+            "Vamos fazer 3 palmas.\n"
+            "A cada BIPE, bata UMA palma com as duas maos.\n\n"
+            "Mantenha as maos visiveis para o Kinect e as auxiliares.")
+        print("[sync] fase de palmas: 3 bipes para alinhar EEG/video/IMU",
+              flush=True)
+        self._schedule(int(SYNC_PALMA_DELAY_SEC * 1000),
+                       self._sync_palma_next)
+
+    def _sync_palma_next(self):
+        total = int(SYNC_PALMA_COUNT)
+        if getattr(self, "_sync_palma_i", 0) >= total:
+            self._window.show_message(
+                "SINCRONIZACAO CONCLUIDA\n\nObrigado. Vamos calibrar a origem.")
+            self._schedule(1500, self._origin_calibration)
+            return
+        self._sync_palma_i = int(getattr(self, "_sync_palma_i", 0)) + 1
+        indice = self._sync_palma_i
+        # Marcador e bipe no MESMO passo; o audio/video/IMU sao posteriores.
+        self._emit(CODE_SYNC_CLAP, indice=indice, total=total, tipo="palma")
+        _beep_async(880, 250)
+        self._window.show_message(
+            f"PALMA {indice}/{total}\n\nBATA UMA PALMA AGORA")
+        print(f"[sync] palma {indice}/{total} (marcador {CODE_SYNC_CLAP})",
+              flush=True)
+        self._schedule(int(SYNC_PALMA_INTERVAL_SEC * 1000),
+                       self._sync_palma_next)
 
     # --- calibracao de origem (mao apoiada na mesa = 0,0,0) ---
     def _origin_calibration(self):
@@ -6084,6 +6138,13 @@ def _build_session_meta(args, trials, source, csv_name, events_name,
                      "duracao_s": args.video_sec,
                      "animacao": bool(getattr(args, "animacao_me", False)),
                      "video_real": bool(getattr(args, "video_real", False))},
+        "sync_palma": {
+            "enabled": not bool(getattr(args, "sem_sync_palma", False)),
+            "count": int(SYNC_PALMA_COUNT),
+            "intervalo_s": float(SYNC_PALMA_INTERVAL_SEC),
+            "marcador": int(CODE_SYNC_CLAP),
+            "uso": "alinhar EEG + video + IMU pelo BIPE/palma",
+        },
         "unidades": {
             "EEG_ChNN": "uV (counts do ADC convertidos; sinal CRU, sem filtro)",
             "Time": "s (relogio do pipeline g.Pype)",
@@ -6397,6 +6458,9 @@ def parse_args():
                         help="Baseline olhos fechados (s; 0 desativa)")
     parser.add_argument("--repouso-ativo", type=float, default=BASELINE_REST_SEC,
                         help="Baseline repouso ativo (s; 0 desativa)")
+    parser.add_argument("--sem-sync-palma", action="store_true",
+                        help="Desliga a fase de 3 palmas de sincronizacao "
+                             "(marcador 785 + video + IMU) apos os baselines")
     parser.add_argument("--contagem", type=int, default=COUNTDOWN)
     parser.add_argument("--hold-sec", type=float, default=HOLD_SEC)
     parser.add_argument("--sem-video", action="store_true",
@@ -7152,6 +7216,7 @@ def main():
             "olhos_abertos": args.olhos_abertos,
             "olhos_fechados": args.olhos_fechados,
             "repouso_ativo": args.repouso_ativo,
+            "sync_palma": not args.sem_sync_palma,
             "preparacao": not args.sem_preparacao,
             "instrucoes": not args.sem_instrucoes,
             "trials_teste": args.trials_teste,

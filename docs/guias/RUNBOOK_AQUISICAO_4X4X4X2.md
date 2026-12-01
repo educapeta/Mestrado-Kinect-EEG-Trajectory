@@ -96,6 +96,30 @@ Para usar o Kinect como terceira vista, acrescente:
 --kinect-timestamps "outputs\eeg\<pasta_do_csv>_videos\timestamps_kinect_rgb.csv"
 ```
 
+## 3.2. Sincronização EEG ↔ vídeo ↔ IMU
+
+Depois dos baselines, o paradigma faz **3 palmas** guiadas por BIPE:
+
+- cada BIPE emite o marcador **785** no EEG;
+- a palma aparece no Kinect e nas duas auxiliares;
+- o IMU da mão registra um pico de aceleração.
+
+O `--video-fps` é só o FPS nominal do arquivo: a gravação ocorre no ritmo do
+tracking (pode ser menor que 10 Hz). Para o offset fino, use o IMU
+(30 Hz no CSV de movimento); o vídeo serve de conferência visual.
+
+Analisar:
+
+```powershell
+.\.venv\Scripts\python.exe src\mestradopy\tools\analisa_sincronia_palma.py `
+  --events "outputs\eeg\<sessao>_eventos.json" `
+  --motion "outputs\eeg\<sessao>_movimento.csv" `
+  --videos-dir "outputs\eeg\<sessao>_videos" `
+  --saida "outputs\visao\<sessao>_sync"
+```
+
+Para desligar a fase de palmas: `--sem-sync-palma`.
+
 ## 3.2. Duração
 
 Com `--pausa-bloco-sec 0`, as pausas entre blocos duram o que o participante
