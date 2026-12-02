@@ -296,7 +296,7 @@ assert "_paint_hand(" in fonte_cue and "_paint_arrow(" not in fonte_cue, \
 # =============================================================================
 slides = p.slides_instrucao()
 assert len(slides) == 4, len(slides)
-texto_slides = " ".join(slides).upper()
+texto_slides = " ".join(s for s in slides if isinstance(s, str)).upper()
 assert "SETA" not in texto_slides, "slide ainda fala da SETA"
 for chave in ("SIMBOLO", "MAO", "ESQUERDA", "DIREITA", "GARRAFA", "BOLA",
               "CANETA", "EXECUTE", "IMAGINE", "HOME", "ESPACO"):
