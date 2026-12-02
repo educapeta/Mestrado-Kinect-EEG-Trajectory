@@ -7,7 +7,7 @@
 ## 1. Trial
 
 ```text
-0–4 s    ME: cue no onset; alcance/preensão/hold; bipe GRAVE no fim (4 s)
+0–4 s    ME: cue + bipe agudo no onset; alcance/preensão/hold; bipe GRAVE no fim (4 s)
 4–8 s    pausa: solta o objeto e descansa a mão
 8–12 s   MI: bipe agudo; imagina o mesmo movimento; bipe GRAVE no fim
 12–14 s  pausa: relaxa antes do próximo trial
@@ -18,6 +18,8 @@ Desde 01/12/2026: baseline = **olhos abertos 2 min → olhos fechados 2 min**
 encerra a pausa entre blocos, e depois de cancelar um trial (C), entra uma
 contagem **5-4-3-2-1** para o participante voltar à postura neutra
 (`--contagem-retomada 0` desliga). `--sem-bipe-fim` tira os bipes graves.
+Desde 02/12/2026 o início da ME também tem bipe agudo (o mesmo do início da
+MI); `--sem-bipe-inicio-me` tira esse bipe.
 Montagem parcial: `--canais-ativos C3,Cz,C4` faz o painel de impedância
 considerar só esses eletrodos (C3 = Ch15, Cz = Ch16, C4 = Ch17 na touca de 32).
 

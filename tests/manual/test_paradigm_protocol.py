@@ -152,7 +152,7 @@ assert "30/32 canais OK" in linhas[-1], linhas[-1]
 assert sum(linha.count("*") for linha in linhas[:-1]) == 1, texto
 assert "Ch04 AF4: 80.0*" in texto, texto      # nome 10-20 junto do canal
 assert "Ch03 AF3:  ---" in texto, texto      # -10 = nao medido
-assert "Ch16 Cz" in texto, texto
+assert "Ch16 C4" in texto and "Ch17 Cz" in texto, texto  # mapa da touca 02/12
 assert "impedancia ainda nao medida" in p._impedance_table(None)
 
 # 6b) Montagem PARCIAL (01/12/2026: teste com so' C3/Cz/C4): so' os canais
@@ -166,7 +166,7 @@ try:
     texto = p._impedance_table(parcial, limite_kohm=50.0)
     linhas = texto.splitlines()
     assert linhas[0].startswith("MONTADOS:"), texto
-    assert "Ch15 C3:  8.0" in linhas[0] and "Ch17 C4: 70.0*" in linhas[0], texto
+    assert "Ch15 C3:  8.0" in linhas[0] and "Ch17 Cz: 70.0*" in linhas[0], texto
     assert "2/3 canais OK" in linhas[-1], linhas[-1]
     try:
         p.configurar_canais_impedancia("", "XYZ")

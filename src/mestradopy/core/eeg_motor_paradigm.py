@@ -21,6 +21,8 @@ Programa 1 (gravacao offline). Um UNICO processo integra:
        ME 4 s (cue no onset: garrafa a DIREITA ou bola a ESQUERDA da mesa +
          simbolo da MAO esquerda/direita; o participante EXECUTA
          alcance/preensao/hold)
+         [BIPE AGUDO (880 Hz, o mesmo do onset da MI) no INICIO da ME --
+          02/12/2026; --sem-bipe-inicio-me]
          [BIPE GRAVE (660 Hz) no FIM do hold da ME -- 01/12/2026]
        PAUSA 4 s (solta o objeto e descansa a mao; tela neutra)
        MI 4 s (BIPE sonoro no onset + tela neutra "AGORA IMAGINE";
@@ -5096,6 +5098,11 @@ class _ParadigmController(QObject):
         self._emit(CODE_HAND[mao], objeto=objeto, mao=mao,
                    condicao=trial["condicao"], bloco=self._bloco + 1,
                    trial=self._trial_index + 1)
+        if cfg.get("bipe_inicio_me", True):
+            # Inicio da ME (pedido de 02/12/2026): o mesmo tom agudo do onset
+            # da MI, no mesmo passo do marcador da mao -- ME e MI passam a ter
+            # o mesmo estimulo auditivo no onset.
+            _beep_async(MI_BEEP_FREQ, MI_BEEP_MS)
         self._schedule(50, lambda: self._emit(CODE_ME_START))
         self._schedule(100, lambda: self._emit(
             CODE_CONDITION[(objeto, mao)], objeto=objeto, mao=mao,
@@ -7100,6 +7107,8 @@ def parse_args():
                              "trial (0 desliga)")
     parser.add_argument("--sem-bipe-fim", action="store_true",
                         help="Sem o bipe de FIM do hold da ME e do fim da MI")
+    parser.add_argument("--sem-bipe-inicio-me", action="store_true",
+                        help="Sem o bipe agudo no INICIO da execucao motora")
     parser.add_argument("--canais-ativos", default="",
                         help="Eletrodos montados (nomes 'C3,Cz,C4' ou numeros "
                              "'15,16,17'): so' eles entram no veredito do "
@@ -7997,6 +8006,7 @@ def main():
             "contagem": args.contagem,
             "contagem_retomada": args.contagem_retomada,
             "bipe_fim": not args.sem_bipe_fim,
+            "bipe_inicio_me": not args.sem_bipe_inicio_me,
             "olhos_abertos": args.olhos_abertos,
             "olhos_fechados": args.olhos_fechados,
             "repouso_ativo": args.repouso_ativo,

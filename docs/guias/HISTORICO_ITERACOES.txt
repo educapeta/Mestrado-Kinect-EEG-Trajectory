@@ -11333,3 +11333,23 @@ TESTES: test_pausa_experimentador 7/7; protocol, parada_threads,
 PENDENTE: validar na bancada (pausa, palmas, slides); decidir olhar na MI
   (tela x objeto), montagem e GND/gel; usar ou nao o video do piloto como
   demonstracao (mostra pessoas).
+
+================================================================================
+ITEM 243 (02/12/2026) [Claude] - BIPE NO INICIO DA EXECUCAO MOTORA
+================================================================================
+Branch: claude/melhorias-piloto-0212. (Numero 243 porque o branch
+claude/pose-offline-0212 ja' usa os itens 240-242.)
+PROBLEMA: o usuario, vendo o paradigma rodar (gerador, 02/12), pediu um bipe
+  tambem no INICIO da execucao motora. Havia bipe agudo so' no onset da MI e
+  bipe grave no fim da ME e no fim da MI.
+EVIDENCIA: _start_cue_me so' mostrava o cue e emitia os marcadores da mao/ME/
+  condicao; nenhum _beep_async no onset da ME.
+SOLUCAO: _start_cue_me toca _beep_async(MI_BEEP_FREQ, MI_BEEP_MS) (880 Hz,
+  250 ms) no mesmo passo do marcador da mao (CODE_HAND), com o cue. Controlado
+  por cfg["bipe_inicio_me"] (padrao True); --sem-bipe-inicio-me desliga.
+  Efeito colateral desejado: ME e MI passam a ter o mesmo estimulo auditivo no
+  onset (o potencial auditivo evocado aparece nas duas condicoes).
+  Docstring do modulo, runbook e DECISOES atualizados.
+PALMAS: neste branch a fase das 3 palmas (CODE_SYNC_CLAP 785) vem depois do
+  baseline e antes da calibracao de origem, abre com uma tela de instrucao
+  que espera ESPACO e so' some com --sem-sync-palma. Nao foi alterada.
