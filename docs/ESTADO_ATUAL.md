@@ -11,7 +11,8 @@
 | Organizar biblioteca Citavi → `docs/literature/` | Claude | — | 01/12/2026 |
 | Teste de aquisição do protocolo 4x4x4x2 (vídeo + ATHENA + palma) | DeepSeek/usuário | main | 01/12/2026 |
 | Correções do paradigma pós-teste (bipes de fim, contagem de retomada, baseline OA→OF, impedância com nomes) — **aplicado, falta validar na bancada** | Claude | `claude/correcoes-paradigma-0112` | 01/12/2026 |
-| Aquisição raw 30 fps + IMU 2 portas + QC de calibração — **pronto para o piloto de 02/12, falta validar com pessoa** (inclui o branch acima) | Claude | `claude/aquisicao-raw-0112` | 01/12/2026 |
+| Aquisição raw 30 fps + IMU 2 portas + QC de calibração — usado no piloto de 02/12 (vídeo OK; IMU sem dados por hotspot desligado) | Claude | `claude/aquisicao-raw-0112` | 01/12/2026 |
+| Melhorias pós-piloto: pausa do experimentador (P/Num0), palmas com aviso, instrução visual, MI no hold final, IMU na tela de preparação — **falta validar na bancada** (inclui o branch acima) | Claude | `claude/melhorias-piloto-0212` | 02/12/2026 |
 
 ## Resumo em uma frase
 
@@ -38,6 +39,7 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 | Aquisição raw (01/12, `--aquisicao-raw`) | gravador em subprocesso: aux0 29,9 / aux1 30,0 / Kinect RGB 29,5 fps dentro do paradigma, 0 quadros descartados, fechamento limpo no Ctrl+C; mp4v ~3–4 GB/h por vista | `docs/validation/AQUISICAO_RAW_20261201.md` |
 | IMUs após o conserto do SDA (01/12) | os 2 MPU respondem; teste parado 10 min: yaw −0,09°/min (dir.) e +0,36°/min (esq.), roll/pitch ~0, 68 Hz por lado, maior lacuna 0,62 s → **aprovado** (≤1°/min) | `docs/validation/AQUISICAO_RAW_20261201.md` |
 | QC da calibração com mãos (01/12) | `tools/qc_calibracao_estereo.py`: sessão 151734 reprova (par 10,6 px); geometria atual com a calibração de 19/11 passa (par 1,4 px, palma 0-5 8,0 cm) | `docs/validation/AQUISICAO_RAW_20261201.md` |
+| Piloto técnico 02/12 (PILOTO01) | QC da calibração aprovado (par aux0+aux1 0,85 px); 3 vistas a 29,9/30,0/30,0 fps por 39 min, 0 quadros perdidos; **IMUs: 0 pacotes na sessão inteira** (hotspot do Windows desligado; o alarme só apareceu no console) | `gravacoes/gravacao_MEMI_PILOTO01_s1_20261202_105831_aquisicao.json` |
 | IMUs das duas mãos (01/12) | portas 4210=direita / 4211=esquerda; ~54–62 Hz; jitter 6–8 ms; idade <0,02 s; ambos recebendo | `tools/teste_imu_dois_esp32.py` + `tools/diagnostico_hotspot.py` |
 
 ## Resultados negativos (registrar na tese)
@@ -92,7 +94,16 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
     OA→OF sem repouso ativo, painel de impedância com nomes (conferir que
     Cz = Ch16 na montagem do g.Nautilus) e `--canais-ativos C3,Cz,C4`.
 
-## Próximos passos (ordem sugerida)
+17. Bancada (notas do piloto 02/12): velcro/fita ajustável na fixação dos
+    IMUs (o elástico com nó funciona, mas é ruim de ajustar); gel novo;
+    chaleira para água morna (limpeza da touca); 4ª câmera alta só depois de
+    triangular as 3 vistas do piloto e medir a oclusão (o objeto menor já
+    deve ajudar em relação à garrafa grande).
+18. Montagem dos 32 eletrodos (19 do 10-20 + 13 centrais) e GND/gel:
+    proposta em `docs/literature/MONTAGEM_32_ELETRODOS.md`; decidir com os
+    orientadores.
+19. Antes da sessão: **ligar o Ponto de Acesso Móvel do Windows** e confirmar
+    na tela de preparação \
 
 0. **Piloto técnico 02/12** (equipe, sem participante externo): recalibrar →
    `qc_calibracao_estereo.py` → paradigma com `--aquisicao-raw`; comandos em

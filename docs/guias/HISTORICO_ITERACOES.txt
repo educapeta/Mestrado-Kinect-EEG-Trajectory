@@ -11304,3 +11304,32 @@ TESTES: test_aquisicao_raw 6/6; paradigm_protocol 11/11; parada_threads 5/5;
 PENDENTE: pipeline offline completo (Kinect como 3a vista no
   handmvnet_video_process, mao por geometria, origem offline), teste de
   cobertura do workspace, validacao com pessoa no piloto.
+
+================================================================================
+ITEM 239 (02/12/2026) [Claude] - MELHORIAS POS-PILOTO: PAUSA, PALMAS, INSTRUCAO VISUAL, IMU NA PREPARACAO
+================================================================================
+Branch: claude/melhorias-piloto-0212 (de claude/aquisicao-raw-0112).
+PILOTO (PILOTO01, 02/12): QC da calibracao aprovado (par 0,85 px); 3 vistas
+  a 29,9/30,0/30,0 fps por 39 min, 0 descartados. IMUs: 0 pacotes na sessao
+  inteira (_aquisicao.json: quedas 1/1 logo no inicio) -> o servico icssvc
+  (Ponto de Acesso Movel) estava parado; o ESP32 so' conecta nele. O alarme
+  existia mas so' no console.
+FEITO (notas do usuario apos o piloto):
+- Pausa do experimentador: P / Num0 / botao. Em trial -> 796 motivo=pausa e
+  a trial e' REPETIDA apos ESPACO + contagem; no pos-MI -> pausa antes da
+  proxima sem descarte; 786/787. Teclado numerico: Num1=ESPACO, Num2=C.
+- Palmas: antes 2 s entre palmas logo apos olhos fechados (2 primeiras
+  perdidas). Agora tela de instrucao + ESPACO e contagem 3-2-1 antes de cada
+  BIPE.
+- Instrucao: diagrama do trial desenhado (desenhar_diagrama_trial), video
+  opcional --video-instrucao (tools/recorta_video_instrucao.py), slide da MI
+  com o HOLD FINAL (imagem e sensacao, sem soltar/voltar).
+- Tela de preparacao mostra IMU direita/esquerda e avisa hotspot desligado.
+- Literatura: docs/literature/MONTAGEM_32_ELETRODOS.md (proposta 19+13).
+TESTES: test_pausa_experimentador 7/7; protocol, parada_threads,
+  pausa_confirmacao, baseline_instrucoes, lado_cue, abort, aquisicao_raw,
+  trial_feedback OK. cue_estimulos, video_priming e paradigm_melhorias
+  falham IGUAL no commit base (pre-existentes).
+PENDENTE: validar na bancada (pausa, palmas, slides); decidir olhar na MI
+  (tela x objeto), montagem e GND/gel; usar ou nao o video do piloto como
+  demonstracao (mostra pessoas).
