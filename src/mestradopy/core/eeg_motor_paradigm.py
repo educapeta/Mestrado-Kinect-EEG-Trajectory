@@ -342,10 +342,16 @@ RETOMADA_CONTAGEM_SEC = 5
 #: Rotulos 10-20 da touca de 32 canais do g.Nautilus (ordem dos canais do
 #: aparelho; C3 = Ch15, Cz = Ch16, C4 = Ch17). CONFERIR com a montagem
 #: configurada no g.Nautilus/g.Recorder; `--rotulos-canais` sobrescreve.
+#: Mapa CONFIRMADO da touca em 02/12/2026 (ditado + video + padrao g.tec 32;
+#: docs/literature/MONTAGEM_32_ELETRODOS.md). A lista antiga nao tinha T8 e
+#: terminava em O1/O2: do Ch18 em diante os nomes estavam deslocados. C4 =
+#: Ch16 e Cz = Ch17 (conferido na touca pelo usuario, ao contrario do padrao
+#: g.tec). Se os eletrodos
+#: forem realocados, passe a montagem nova em --rotulos-canais.
 NAUTILUS32_LABELS = (
     "FP1", "FP2", "AF3", "AF4", "F7", "F3", "Fz", "F4", "F8", "FC5", "FC1",
-    "FC2", "FC6", "T7", "C3", "Cz", "C4", "CP5", "CP1", "CP2", "CP6", "P7",
-    "P3", "Pz", "P4", "P8", "PO7", "PO3", "PO4", "PO8", "O1", "O2")
+    "FC2", "FC6", "T7", "C3", "C4", "Cz", "T8", "CP5", "CP1", "CP2", "CP6",
+    "P7", "P3", "Pz", "P4", "P8", "PO7", "PO3", "PO4", "PO8", "Oz")
 #: Leitura da impedancia na preparacao: o g.Nautilus devolve -10 (nao
 #: medido) nas primeiras leituras; le em loop ate' chegar valor valido.
 IMPEDANCE_READ_SEC = 6.0
@@ -7100,7 +7106,7 @@ def parse_args():
                              "painel de impedancia")
     parser.add_argument("--rotulos-canais", default="",
                         help="Rotulos dos 32 canais em ordem (padrao: touca "
-                             "g.Nautilus 32; C3=Ch15, Cz=Ch16, C4=Ch17)")
+                             "g.Nautilus 32; C3=Ch15, C4=Ch16, Cz=Ch17)")
     parser.add_argument("--hold-sec", type=float, default=HOLD_SEC)
     parser.add_argument("--sem-video", action="store_true",
                         help="Desativa a animacao esquematica pos-ME "
