@@ -1,135 +1,160 @@
-# Mestradopy — EEG, visão e fusão
+# Mestradopy — EEG, visão, IMU e pose da mão
 
 Pipeline de aquisição e análise do mestrado: EEG g.Nautilus, Kinect v2,
-webcams auxiliares, IMU e modelos neurais.
+webcams auxiliares, IMU e modelos neurais. O alvo é decodificar a pose da mão
+(posição, orientação e abertura) a partir da ME e, principalmente, da MI.
 
-A raiz mantém este README, o `.gitignore` e um **atalho de compatibilidade**
-para o log histórico ativo. O arquivo canônico é
-`docs/guias/HISTORICO_ITERACOES.txt`; o atalho na raiz existe porque agentes e
-scripts antigos ainda escrevem nesse caminho.
+## Estado atual — 02/12/2026
+
+O projeto mudou desde o README antigo. O que está vigente:
+
+- **Protocolo:** `2.2-pose-4x4x4x2`.
+  - trial de **14 s**: ME 4 s + pausa neutra 4 s + MI 4 s + pausa pós-MI 2 s;
+  - **4 classes**: garrafa/bola × mão esquerda/direita (códigos 811–814);
+  - **100 trials por sessão**, 4 blocos de 25;
+  - **2 sessões por participante** (200 trials/participante);
+  - pausa entre blocos **indefinida** até ESPAÇO.
+- **Aquisição recomendada:** `eeg_motor_paradigm.py --aquisicao-raw`.
+  - EEG e marcadores;
+  - 3 vídeos crus a ~30 fps: aux0, aux1 e Kinect RGB;
+  - IMU nas duas portas;
+  - sem MediaPipe/ATHENA no loop online;
+  - Kinect depth/esqueleto apenas para origem/onset (UI).
+- **Processamento:** offline. A pose 3D, lateralidade e triangulação são
+  reconstruídas depois (`handmvnet_video_process.py`, `pose_offline_3vistas.py`,
+  ATHENA como referência/comparador).
+- **Não existe, hoje, um overlay SAND online validado no protocolo novo.**
+  `sand_traj_tempo_real.py` e `sand_traj_treino.py` são legado em evolução; não
+  use resultados deles como evidência de ME/MI sem validação.
+
+## Referências de arquitetura
+
+- **E2T (Kwon 2026) — referência principal:** EEG → trajetória, com foco em
+  velocidade e transferência ME→MI. É a principal comparação científica para
+  H2 e para a métrica de trajetória.
+- **SAND (Fu 2026) — inspiração incorporada:** reconstrução completa da
+  trajetória (sequência de posições) e a ideia de **pose final**; não é a
+  referência principal do método.
+- O código `sand_traj_*` existente é **legado/protótipo**. Ainda não há
+  SAND-Pose/E2T implementado e validado no protocolo novo.
+
+O protocolo antigo de **12 s com vídeo de priming 0,5×** descrito no issue não
+é o vigente. O priming em vídeo é legado (`--video-real`); a pausa atual é
+neutra de 4 s. Se você está construindo em cima do README antigo, leia também
+os runbooks e a documentação pública do projeto.
 
 ## Estrutura
 
 ```text
 src/mestradopy/
-  core/           módulos ativos de aquisição, visão, IMU e calibração
-  tools/          ferramentas executáveis de análise, treino e diagnóstico
-  eeg/mi_eegnet/  pacote EEGNet configurável (5.870 parâmetros)
-  fusion/         biblioteca de fusão/sincronização
-  vision/         espaço para novos módulos de visão
-  acquisition/    espaço para novos protocolos
-  calibration/    espaço para novos módulos de calibração
+  core/           aquisição, visão, IMU, calibração e modelos
+  tools/          ferramentas executáveis (gravação, processamento, QC, treino)
+  eeg/            FBCSP, EEGNet, EEGCCT, CIACNet e benchmarks
+  vision/         processamento offline de vídeo/landmarks
+  fusion/         fusão e sincronização
+  acquisition/    protocolos
 
-scripts/          entradas PowerShell/BAT (run_piloto_me_mi.ps1, run_eegnet_*.ps1)
-
-configs/
-  calibracao/     stereo_calibration*.npz, camera_alignment.npz,
-                  kinect_intrinsics.npz, hand_landmark_calibration*.npz,
-                  imu_palm_alignment*.json, arm_model.json
-
+scripts/          entradas PowerShell/BAT
+configs/          calibrações (stereo, Kinect, mão, braço, IMU)
 data/
-  raw/            Datasets (BCIC-IV 2a/2b, WAY-EEG-GAL)
-  cache/          caches de features
-  calibracao/     dados de calibração (se necessário no futuro)
-  gravacoes/      gravações de aquisição
-
+  raw/            datasets externos (BCIC-IV 2a/2b, WAY-EEG-GAL)
+  gravacoes/      aquisições; cada sessão tem manifest.json
 outputs/
-  eeg/            resultados de EEG e modelos
-  visao/          resultados de visão
-  fusao/
-  antigos/
-
-assets/
-  models/         hand_landmarker.task, pose_landmarker_lite.task
-  cues/           imagens de cue
-
+  eeg/<experimento>/
+  visao/<experimento>/
+  imu/
+  calibracao/
 docs/
-  literature/     PDFs e texto de literatura
-  validation/     relatórios de validação (CSP, ERD, EEGNet etc.)
-  thesis/         Tese_Latex_Agente
-  guias/          guias operacionais e README original
-
-tests/
-  legacy/         scripts de teste manuais antigos
-
-archive/
-  root_legacy/    scripts/logs/temporários antigos
-  backups/
-
-external/         _github-3d, _external_repo
-firmware/         AHRS e firmware
+  validation/     relatórios e resultados
+  guias/          runbooks e histórico
+  literature/     literatura
+assets/models/    modelos MediaPipe/Pose
+external/         repositórios externos (ex.: ATHENA)
+tests/            testes manuais e unitários
+archive/          experimentos antigos
 ```
 
-## Ambiente
+## Aquisição
 
 ```powershell
-Set-Location C:\mestradopy
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-Para comandos diretos, ative os caminhos:
-
-```powershell
+cd C:\mestradopy
 $env:PYTHONPATH = "$PWD\src\mestradopy;$PWD\src\mestradopy\core;$PWD\src\mestradopy\tools;$PWD\src\mestradopy\eeg;$PWD\src\mestradopy\vision;$PWD\src\mestradopy\acquisition"
+
+.\.venv\Scripts\python.exe src\mestradopy\core\eeg_motor_paradigm.py `
+  --source gnautilus `
+  --sessao 1 `
+  --participante P01 `
+  --aux-cameras 0,1 `
+  --aquisicao-raw `
+  --pausa-bloco-sec 0
 ```
 
-## Comandos principais
+Cada aquisição nova vai para:
 
-### Piloto ME/MI
+```text
+data\gravacoes\AAAAMMDD_HHMMSS_PARTICIPANTE_sN\
+```
+
+com `eeg.csv`, `eventos.json`, `movimento.csv`, corpo, IMUs e `manifest.json`.
+Vídeos grandes ficam **somente** em:
+
+```text
+F:\mestradopy_videos\<mesma_sessao>\
+```
+
+Não duplicar vídeos no C:.
+
+## Processamento offline
 
 ```powershell
-.\scripts\run_piloto_me_mi.ps1 -Sessao 01 -Sujeito S01
+.\.venv\Scripts\python.exe src\mestradopy\tools\handmvnet_video_process.py `
+  --session "F:\mestradopy_videos\<sessao>" `
+  --mode pair `
+  --out "outputs\visao\<sessao>_processado"
 ```
 
-Saída: `outputs/eeg/piloto_me_mi_s01/`.
+Para o Kinect como terceira vista, use `--mode three` com
+`kinect_rgb.mp4` e `timestamps_kinect_rgb.csv`.
 
-### Testes do pacote EEGNet
+A pose offline inclui triangulação, reprojeção, cobertura, origem recalculada e
+QC. A calibração deve ser validada antes de qualquer conclusão de pose.
 
-```powershell
-$env:PYTHONPATH = "$PWD\src\mestradopy\eeg;$PWD\src\mestradopy\core"
-.\.venv\Scripts\python.exe -m unittest discover -s src\mestradopy\eeg\mi_eegnet\tests -v
-```
+## Benchmark
 
-### Pré-treino 2b
+Os experimentos de classificação/regressão são **offline**:
 
-```powershell
-$env:PYTHONPATH = "$PWD\src\mestradopy\eeg;$PWD\src\mestradopy\core"
-.\.venv\Scripts\python.exe -m mi_eegnet.pretrain --device xpu
-```
+- BCIC IV-2b: FBCSP, EEGCCT, CIACNet;
+- WAY-EEG-GAL: SAND, Ridge, EEGNet;
+- validação por trial/série, sem misturar janelas do mesmo trial.
 
-Config: `src/mestradopy/eeg/mi_eegnet/configs/default.yaml`.
+Resultados negativos fazem parte do registro e não devem ser “consertados”.
 
-### Calibração stereo
+## Limitações atuais
 
-```powershell
-$env:PYTHONPATH = "$PWD\src\mestradopy\core"
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\python.exe src\mestradopy\core\stereo_calibration.py --aux-index 1
-```
-
-Calibrações ficam em `configs/calibracao/`.
+1. A última sessão piloto apresentou taxa EEG efetiva de ~116 Hz, embora o
+   metadado diga 500 Hz. Timestamps/taxa precisam ser corrigidos antes de nova
+   análise espectral.
+2. IMUs sem amostras na última sessão; flat cable SDA do IMU direito precisa ser
+   reparado.
+3. A calibração de câmeras foi refeita em 02/12, mas ainda precisa de QC com a
+   mão real e commit das novas calibrações.
+4. A pose offline cobre ~96% da ME com 3 vistas, mas identidade/lateralidade e
+   suavização ainda estão em desenvolvimento.
+5. Não há resultado de SAND online ME-vs-MI no protocolo novo.
 
 ## Regras
 
 - Não deixar resultado de execução na raiz.
-- Saídas sempre em `outputs/<area>/<experimento>/`.
-- Dados brutos e caches sempre em `data/`; não versionar.
+- Saídas em `outputs/<area>/<experimento>/`.
+- Dados brutos/caches em `data/`; não versionar.
 - Código novo em `src/mestradopy/` ou `scripts/`.
-- Configuração de câmera/EEG em `configs/`.
-- Relatórios em `docs/validation/`; literatura em `docs/literature/`.
-- Experimentos antigos em `archive/`, não apagar sem revisar.
-- Diagnóstico de calibração vai para `outputs/visao/debug_calibracao/`
-  (nunca para a raiz).
-- Antes de commitar, rode a checagem de higiene da raiz:
+- Configuração em `configs/`; relatórios em `docs/validation/`.
+- Antes de commitar:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verificar_raiz.ps1
 ```
 
-Ela falha se aparecer arquivo/diretório solto na raiz. Se for um arquivo de
-saída, mova para `outputs/` ou `archive/`; se for código, para `src/` ou
-`scripts/`.
+## Documentação
 
-O README antigo, com os detalhes de bancada e calibração, está em
-`docs/guias/README_ORIGINAL.md`.
+- `docs/guias/README_ORIGINAL.md` — README antigo, mantido para histórico.
