@@ -142,6 +142,8 @@ class GlobalHotkeyWatcher(threading.Thread):
         self._estado = {}
         self._running = threading.Event()
         self._running.set()
+        #: Setado so' no stop(): e' nele que o laco dorme entre varreduras.
+        self._parar = threading.Event()
 
     # ------------------------------------------------------------------ API
     def scan_once(self):
@@ -160,7 +162,10 @@ class GlobalHotkeyWatcher(threading.Thread):
                 if self.on_error is not None:
                     self.on_error(exc)
                 self._running.clear()
-            self._running.wait(self.interval)
+            # NAO usar self._running.wait(): um Event ja' setado retorna na
+            # hora e o laco girava sem dormir, disputando o GIL com a fonte
+            # de EEG (parte da perda do piloto de 02/12/2026).
+            self._parar.wait(self.interval)
 
     def stop(self, timeout=1.0):
         """Para a varredura (bounded: nao trava o encerramento da sessao).
@@ -170,6 +175,7 @@ class GlobalHotkeyWatcher(threading.Thread):
         ("cannot join current thread").
         """
         self._running.clear()
+        self._parar.set()
         if self.is_alive() and threading.current_thread() is not self:
             self.join(timeout=timeout)
 

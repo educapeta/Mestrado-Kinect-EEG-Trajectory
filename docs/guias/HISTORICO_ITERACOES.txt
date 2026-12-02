@@ -11353,3 +11353,32 @@ SOLUCAO: _start_cue_me toca _beep_async(MI_BEEP_FREQ, MI_BEEP_MS) (880 Hz,
 PALMAS: neste branch a fase das 3 palmas (CODE_SYNC_CLAP 785) vem depois do
   baseline e antes da calibracao de origem, abre com uma tela de instrucao
   que espera ESPACO e so' some com --sem-sync-palma. Nao foi alterada.
+
+================================================================================
+ITEM 244 (02/12/2026) [Claude] - TAXA DE EEG DO PILOTO: CAUSA, CORRECAO E ALARME
+================================================================================
+Branch: claude/taxa-eeg-0212. Relatorio: docs/DIAGNOSTICO_TAXA_EEG_20261202.md.
+PROBLEMA: piloto 02/12 com 272.612 linhas em 2.349 s (~116 linhas/s em vez de
+  500); coluna Time nominal; ninguem viu durante a sessao.
+EVIDENCIA: dados - 60 Hz e alfa no lugar certo para linhas a 500 Hz (nao e'
+  128 Hz); olhos fechados no video nao batem com atraso continuo; emendas a
+  cada ~13 s com ~3,2 s contiguos; 30/37 piscadas EEG x video em 0,15 s com
+  esse modelo. Gerador - configuracao completa como no piloto: 163 Hz; so'
+  hotkeys corrigido: 387 Hz; hotkeys corrigido + intervalo padrao: 500 Hz
+  (120 s no codigo final: 500,1 Hz, 0 alertas, IMU simulado 68 Hz/lado).
+CAUSA RAIZ: (reproduzida no gerador, NAO no amplificador) GlobalHotkeyWatcher
+  esperava num Event ja' setado e girava sem dormir; com o
+  setswitchinterval(0.0005) de 01/12 as threads disputavam o GIL e a fonte nao
+  chegava a 500 Hz. O excedente se perdia antes do g.Pype.
+SOLUCAO: laco do vigia dorme de verdade; switchinterval vira opcao (padrao do
+  Python); core/eeg_rate_monitor.py (alarme na tela e na janela do Kinect,
+  marcadores 895/894, bloco taxa_efetiva no JSON, sidecar _tempo.csv);
+  tools/reconstruir_tempo_eeg.py; frame_size>1 opcional.
+RESULTADO NEGATIVO/INVALIDO: o FBCSP L/R do piloto nao vale (nem fs=500 nem
+  fs=116).
+TESTES: tests/test_eeg_rate_monitor.py 10/10; 13/17 testes existentes do
+  paradigma passam; 4 falham igual no commit base.
+PENDENTE: teste de 2 min com o g.Nautilus; escala do EEG (CSV parece em
+  uV x 1,34e-4: conferir no g.Recorder); eventos adiados com sample_index
+  atrasado; merge so' com ok do usuario (ha' mudancas nao commitadas de outro
+  agente no mesmo arquivo em C:\mestradopy).

@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-**Última atualização:** 01/12/2026 [Claude + DeepSeek] (aquisição raw)
+**Última atualização:** 02/12/2026 [Claude] (taxa de EEG do piloto)
 **Regra:** uma página. Quem terminar uma tarefa atualiza este arquivo
 (ver `AGENTS.md`). Detalhes ficam nos relatórios e no histórico.
 
@@ -13,6 +13,7 @@
 | Correções do paradigma pós-teste (bipes de fim, contagem de retomada, baseline OA→OF, impedância com nomes) — **aplicado, falta validar na bancada** | Claude | `claude/correcoes-paradigma-0112` | 01/12/2026 |
 | Aquisição raw 30 fps + IMU 2 portas + QC de calibração — usado no piloto de 02/12 (vídeo OK; IMU sem dados por hotspot desligado) | Claude | `claude/aquisicao-raw-0112` | 01/12/2026 |
 | Melhorias pós-piloto: pausa do experimentador (P/Num0), palmas com aviso, instrução visual, MI no hold final, IMU na tela de preparação — **falta validar na bancada** (inclui o branch acima) | Claude | `claude/melhorias-piloto-0212` | 02/12/2026 |
+| Taxa de EEG do piloto 02/12: causa no software reproduzida com o gerador (vigia de teclas girando + `setswitchinterval` 0,5 ms), corrigida; monitor de taxa + alarme + sidecar — **falta teste de 2 min com o g.Nautilus antes de qualquer sessão; sem merge** | Claude | `claude/taxa-eeg-0212` | 02/12/2026 |
 
 ## Resumo em uma frase
 
@@ -44,12 +45,14 @@ indefinida; ainda não há sessão real com EEG 32 canais + pose.
 
 ## Resultados negativos (registrar na tese)
 
+- **Piloto 02/12: EEG com ~3/4 das amostras perdidas; FBCSP L/R dessa sessão é INVÁLIDO** (não é evidência sobre L/R). `docs/DIAGNOSTICO_TAXA_EEG_20261202.md`.
 - Transferência BCIC 2b → piloto: ≈ acaso em todos os métodos.
 - BCIC 2b: FBCSP 0,679, EEGCCT 0,641, CIACNet 0,699 (nenhum ≥ 0,70).
 - WAY-EEG-GAL: EEGNet within PCC 0,167 (< Ridge 0,234); LOSO negativo.
 
 ## Pendências conhecidas
 
+0. **Bloqueia novas sessões:** teste de 2 min com o g.Nautilus no branch `claude/taxa-eeg-0212` (`TAXA EEG -> OK`); conferir no g.Recorder a escala (CSV parece estar em µV × 1,34e-4).
 1. Primeira sessão real do protocolo 2.2-pose-4x4x4x2 (100 trials, 4 classes).
    Teste de 01/12 concluído, mas a qualidade multicam foi baixa na ME (par 45%;
    31/100 trials com par <20%); refazer com as câmeras reposicionadas.

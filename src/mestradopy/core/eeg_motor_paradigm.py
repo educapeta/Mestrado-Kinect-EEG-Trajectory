@@ -170,6 +170,8 @@ from body_joints_recorder import BodyJointsRecorder
 import imu_reset
 
 import hotkeys
+# Taxa efetiva de EEG (02/12/2026): alarme + sidecar de tempo real.
+import eeg_rate_monitor as taxa_eeg
 
 try:
     import winsound
@@ -196,7 +198,7 @@ PORT_OUT = gp.Constants.Defaults.PORT_OUT
 # =============================================================================
 FS = 500.0                 # taxa de amostragem do g.Nautilus (Hz)
 CHANNEL_COUNT = 32         # canais de EEG
-FRAME_SIZE = 1             # amostras por frame (muxer exige 1)
+FRAME_SIZE = 1             # amostras por frame (1 = marcador exato)
 HOLD_SEC = 0.5             # duracao do codigo na coluna Marker (s)
 # Taxa de amostragem do CSV de movimento (arquivo separado). O EEG fica em
 # 500 Hz e as cameras entregam ~30 Hz: repetir as colunas de movimento em cada
@@ -450,6 +452,11 @@ CODE_HAND_SIDE_FLAG = 797
 #: Vigia do link (#15): queda/retorno da entrega de amostras do amplificador.
 CODE_LINK_LOST = 899
 CODE_LINK_OK = 898
+#: Taxa efetiva de EEG (02/12/2026): so' nas TRANSICOES de estado. 895 = taxa
+#: abaixo do nominal (campo `estado` do JSON: AVISO < 95%, ALERTA < 90%);
+#: 894 = voltou ao normal. O trecho entre os dois teve PERDA de amostras.
+CODE_RATE_LOW = 895
+CODE_RATE_OK = 894
 #: Pausa do EXPERIMENTADOR no meio da sessao (P / Num0, 02/12/2026): a trial
 #: interrompida leva 796 (motivo=pausa) e e' REPETIDA depois da pausa.
 CODE_EXP_PAUSE_START = 786
@@ -481,6 +488,8 @@ CODE_NAMES = {
     CODE_EYES_CLOSED: "baseline olhos fechados",
     CODE_LINK_LOST: "LINK EEG PERDIDO (sem amostras novas)",
     CODE_LINK_OK: "link EEG recuperado",
+    CODE_RATE_LOW: "TAXA EEG BAIXA (estado no JSON)",
+    CODE_RATE_OK: "taxa EEG voltou ao normal",
     CODE_EXP_PAUSE_START: "pausa do experimentador (inicio)",
     CODE_EXP_PAUSE_END: "pausa do experimentador (fim)",
     CODE_IMU_LOST: "IMU sem pacote > 1 s (lado no JSON)",
@@ -765,6 +774,8 @@ class SharedState:
         # --- diagnostico de aquisicao ao vivo (#15 e #23/#24) ---
         self.link_ok = 1                 # 0 = sem amostras de EEG ha > 1.5 s
         self.link_text = ""              # motivo/idade da ultima perda
+        self.rate_state = taxa_eeg.OK    # taxa efetiva: OK / AVISO / ALERTA
+        self.rate_text = ""
         self.impedance_values = None     # ultima medida (kOhm por canal)
         self.impedance_text = ""         # tabela formatada (kOhm) p/ a tela
         self.motion = {                  # ultima medida publicada
@@ -941,6 +952,21 @@ class SharedState:
         with self.lock:
             self.link_ok = int(bool(ok))
             self.link_text = text
+
+    def set_rate_status(self, estado, text=""):
+        """Publica o estado da taxa efetiva de EEG (LinkWatchdog)."""
+        with self.lock:
+            self.rate_state = estado
+            self.rate_text = text
+
+    def alarme_aquisicao(self):
+        """(nivel, texto) do alarme de EEG a mostrar, ou None."""
+        with self.lock:
+            if not self.link_ok:
+                return (taxa_eeg.ALERTA, "LINK EEG PERDIDO")
+            if self.rate_state != taxa_eeg.OK:
+                return (self.rate_state, self.rate_text)
+            return None
 
     def set_impedance(self, values, text=""):
         """Publica a ultima medida de impedancia (kOhm por canal)."""
@@ -1941,13 +1967,17 @@ class TrackingThread(threading.Thread):
                                   for i in maos_para_desenhar},
                 )
                 self._draw_badge(display, phase, message)
-                if not self.state.link_ok:
-                    # Link de EEG caiu (#15): aviso visivel na janela de
-                    # tracking, alem do console e do marcador 899 no CSV.
-                    cv2.putText(display, "LINK EEG PERDIDO", (20, 60),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 255), 2)
             if display is not None:
                 self._draw_arm(display, arm, arm_side)
+                # Link caido (#15) ou taxa baixa: FORA do ramo das auxiliares
+                # (no modo --aquisicao-raw nao ha' auxiliar no tracking e o
+                # aviso nunca aparecia).
+                alarme = self.state.alarme_aquisicao()
+                if alarme is not None:
+                    cor = ((0, 0, 255) if alarme[0] == taxa_eeg.ALERTA
+                           else (0, 165, 255))
+                    cv2.putText(display, alarme[1], (20, 60),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.9, cor, 2)
                 if self.extra_draw is not None:
                     try:
                         self.extra_draw(display, self.state)
@@ -3960,7 +3990,34 @@ class StimulusWindow(QMainWindow):
         if on_abort is not None:
             self._shortcuts.append(self._atalho(Qt.Key_Escape, on_abort))
         self._on_close = on_close
+        # Faixa de ALARME de EEG sobre a tela (oculta quando tudo esta' bem).
+        self._alarme = QLabel("", self.canvas)
+        self._alarme.setAlignment(Qt.AlignCenter)
+        self._alarme.hide()
+        self._alarme_timer = None
         self.show_home()
+
+    def set_alarme(self, alarme):
+        """Mostra (nivel, texto) numa faixa no topo; None esconde."""
+        if alarme is None:
+            self._alarme.hide()
+            return
+        nivel, texto = alarme
+        fundo = "#c00000" if nivel == taxa_eeg.ALERTA else "#b36b00"
+        self._alarme.setStyleSheet(
+            f"background: {fundo}; color: white; font-size: 20px; "
+            "font-weight: bold;")
+        self._alarme.setText(texto)
+        self._alarme.setGeometry(0, 0, max(1, self.canvas.width()), 44)
+        self._alarme.show()
+        self._alarme.raise_()
+
+    def monitorar_alarmes(self, state, periodo_ms=500):
+        """Consulta o SharedState na thread do Qt e atualiza a faixa."""
+        self._alarme_timer = QTimer(self)
+        self._alarme_timer.timeout.connect(
+            lambda: self.set_alarme(state.alarme_aquisicao()))
+        self._alarme_timer.start(int(periodo_ms))
 
     def _atalho(self, tecla, callback):
         """Registra um atalho de APLICACAO (funciona com qualquer janela Qt)."""
@@ -5732,8 +5789,10 @@ class RecordingMuxer(IONode):
 
     def __init__(self, marker_queue, state, hold_s=1.0, fs=FS,
                  events_path=None, write_motion=MOTION_IN_EEG_CSV, meta=None,
-                 **kwargs):
+                 rate_monitor=None, **kwargs):
         super().__init__(**kwargs)
+        # eeg_rate_monitor.EegRateMonitor (ou None): alimentado a cada bloco.
+        self._rate = rate_monitor
         self._queue = marker_queue
         self._state = state
         # False (padrao): o CSV de EEG sai com EEG + Marker apenas; o
@@ -5756,9 +5815,12 @@ class RecordingMuxer(IONode):
 
     def setup(self, data, port_context_in):
         ctx = port_context_in[PORT_IN]
-        if int(ctx[Constants.Keys.FRAME_SIZE]) != 1:
-            raise ValueError("RecordingMuxer exige frame_size=1 na fonte "
-                             "(use --frame-size 1).")
+        bloco = int(ctx[Constants.Keys.FRAME_SIZE])
+        if bloco != 1:
+            print(f"[RecordingMuxer] AVISO: frame_size={bloco}: o marcador "
+                  f"passa a ter resolucao de {bloco} amostras "
+                  f"({1000.0 * bloco / self._fs:.0f} ms); sample_index = "
+                  "primeira linha do bloco", flush=True)
         self._channel_count = int(ctx[Constants.Keys.CHANNEL_COUNT])
         self._counter = 0
         port_context_out = super().setup(data, port_context_in)
@@ -5799,6 +5861,10 @@ class RecordingMuxer(IONode):
         amostra seguinte: assim o codigo anterior nao e engolido em silencio
         (ex.: cue 769/770 perdido porque a ME 778 chegou no mesmo instante).
         """
+        if self._rate is not None:
+            _estado, taxa, atraso = self._rate.instantaneo()
+            event["atraso_eeg_s"] = round(atraso, 3)
+            event["taxa_janela_hz"] = None if taxa is None else round(taxa, 1)
         self._events.append(event)
         self._marker = int(event["code"])
         self._remaining = self._hold
@@ -5810,6 +5876,8 @@ class RecordingMuxer(IONode):
         if block is None or len(block) == 0:
             return None
         n = block.shape[0]
+        if self._rate is not None:
+            self._rate.update(n, time.monotonic())
         # --- eventos (drain) ---
         # 1) eventos adiados por colisao entram QUANDO o hold do anterior
         #    termina (self._remaining <= 0): cada codigo preserva a janela
@@ -5825,6 +5893,9 @@ class RecordingMuxer(IONode):
             while True:
                 event = self._queue.get_nowait()
                 event["sample_index"] = self._counter
+                # indice no momento em que o evento SAIU da fila: um evento
+                # adiado por colisao troca `sample_index` depois.
+                event["sample_index_emissao"] = self._counter
                 if (self._events
                         and self._events[-1]["sample_index"] == self._counter):
                     # mesmo indice que o anterior: espera o hold terminar
@@ -5862,7 +5933,12 @@ class RecordingMuxer(IONode):
         if now - self._last_status < period:
             return
         self._last_status = now
-        print(f"[rec] amostra={self._counter} "
+        taxa_txt = ""
+        if self._rate is not None:
+            estado, taxa, atraso = self._rate.instantaneo()
+            if taxa is not None:
+                taxa_txt = f"fs={taxa:.0f}Hz({estado}) atraso={atraso:+.1f}s "
+        print(f"[rec] amostra={self._counter} {taxa_txt}"
               f"KT=({motion['x']:+.3f},{motion['y']:+.3f},{motion['z']:+.3f}) "
               f"[{motion['src'] or '-'}] valid={motion['valid']} "
               f"IMU=({motion['roll']:.1f},{motion['pitch']:.1f},"
@@ -5875,6 +5951,16 @@ class RecordingMuxer(IONode):
               flush=True)
 
     def stop(self):
+        resumo_taxa = None
+        if self._rate is not None:
+            resumo_taxa = self._rate.fechar()
+            media = resumo_taxa["fs_efetivo_medio"]
+            print(f"[taxa] {resumo_taxa['veredito']}: media "
+                  f"{'-' if media is None else f'{media:.1f}'} Hz de "
+                  f"{resumo_taxa['fs_nominal']:g} | atraso final "
+                  f"{resumo_taxa['atraso_final_s']:+.1f} s | alertas "
+                  f"{resumo_taxa['n_alertas']} | avisos "
+                  f"{resumo_taxa['n_avisos']}", flush=True)
         if self._events_path and self._events:
             origin_xyz, origin_rpy = self._state.origin_snapshot()
             payload = {
@@ -5897,6 +5983,7 @@ class RecordingMuxer(IONode):
                 "nota": ("sample_index = indice (0-based) da primeira linha "
                          "do CSV em que o codigo aparece na coluna Marker"),
                 "numero_de_eventos": len(self._events),
+                "taxa_efetiva": resumo_taxa,
                 "eventos": self._events,
             }
             try:
@@ -6090,7 +6177,15 @@ class MotionRecorder(threading.Thread):
 
 
 class RecordingCsvWriter(gp.CsvWriter):
-    """CsvWriter com cabecalho EEG_ChNN + movimento + coluna "Marker"."""
+    """CsvWriter com cabecalho EEG_ChNN + movimento + coluna "Marker".
+
+    ATENCAO (verificado em 02/12/2026): ``_write_block`` abaixo NAO e'
+    chamado -- ``gp.CsvWriter`` e' uma chain e quem escreve e' o no' interno.
+    O CSV real sai como ``Time, Ch01..ChNN`` e a coluna ``Time`` e' NOMINAL
+    (indice / fs): nao revela amostra perdida. O relogio real esta' no sidecar
+    ``<csv>_tempo.csv`` (``tools/reconstruir_tempo_eeg.py``). Nao "ligar" o
+    override sem atualizar os leitores: os nomes das colunas mudariam.
+    """
 
     def _write_block(self, block, timestamps):
         if self._file_handle is None:
@@ -6342,8 +6437,9 @@ class LinkWatchdog(threading.Thread):
     """
 
     def __init__(self, muxer, state, marker_queue, timeout=LINK_TIMEOUT_SEC,
-                 period=0.2):
+                 period=0.2, rate_monitor=None):
         super().__init__(daemon=True)
+        self._rate = rate_monitor
         self._muxer = muxer
         self._state = state
         self._queue = marker_queue
@@ -6362,6 +6458,34 @@ class LinkWatchdog(threading.Thread):
                 "monotonic_s": round(time.monotonic(), 6),
                 "origem": "vigia"}
 
+    def _vigiar_taxa(self, agora):
+        """Transforma as transicoes do monitor em alarme + marcador."""
+        if self._rate is None:
+            return
+        estado = self._rate.avaliar(agora)
+        transicoes = self._rate.consumir_transicoes()
+        for t in transicoes:
+            code = (CODE_RATE_OK if t["para"] == taxa_eeg.OK
+                    else CODE_RATE_LOW)
+            evento = self._event(code)
+            evento.update(estado=t["para"],
+                          taxa_na_transicao_hz=t["taxa_janela_hz"],
+                          atraso_na_transicao_s=t["atraso_s"],
+                          monotonic_transicao_s=t["monotonic_s"])
+            self._queue.put(evento)
+            print(f"[taxa] {t['de']} -> {t['para']}: "
+                  f"{t['taxa_janela_hz']:.0f} Hz de "
+                  f"{self._rate.fs_nominal:g} | atraso {t['atraso_s']:+.1f} s "
+                  f"(marcador {code})", flush=True)
+        if estado == taxa_eeg.OK:
+            if transicoes:
+                self._state.set_rate_status(estado, "")
+            return
+        _estado, taxa, atraso = self._rate.instantaneo()
+        self._state.set_rate_status(
+            estado, f"TAXA EEG BAIXA: {taxa or 0:.0f} Hz de "
+                    f"{self._rate.fs_nominal:g} (faltam {atraso:.0f} s)")
+
     def run(self):
         ultimo = self._muxer.samples_written
         visto = time.monotonic()
@@ -6370,6 +6494,7 @@ class LinkWatchdog(threading.Thread):
             time.sleep(self._period)
             atual = self._muxer.samples_written
             agora = time.monotonic()
+            self._vigiar_taxa(agora)
             if atual != ultimo:
                 ultimo, visto = atual, agora
             if agora - visto > self._timeout:
@@ -7058,7 +7183,16 @@ def parse_args():
                              "priming em disco. Sem efeito na animacao.")
     parser.add_argument("--fs", type=float, default=FS)
     parser.add_argument("--channel-count", type=int, default=CHANNEL_COUNT)
-    parser.add_argument("--frame-size", type=int, default=FRAME_SIZE)
+    parser.add_argument("--frame-size", type=int, default=FRAME_SIZE,
+                        help=("Amostras por bloco (padrao 1: marcador exato). "
+                              ">1 alivia a CPU/GIL; no g.Nautilus so' vale o "
+                              "NumberOfScans recomendado para a taxa e o "
+                              "marcador perde resolucao"))
+    parser.add_argument("--switchinterval", type=float, default=0.0,
+                        help=("sys.setswitchinterval em s (0 = padrao do "
+                              "Python, 0.005). O 0.0005 fixo de 01/12 derrubava "
+                              "a taxa de EEG: medido 387 de 500 Hz na "
+                              "configuracao completa"))
     parser.add_argument("--blocos", type=int, default=BLOCKS,
                         help="Blocos por sessao (protocolo: 4)")
     parser.add_argument("--trials-por-bloco", type=int,
@@ -7625,12 +7759,6 @@ def main():
     # codec. Reconfigura para UTF-8 (sem efeito no console interativo).
     import sys
 
-    # GIL (01/12/2026): com tracking + muxer + Qt no mesmo processo, a thread
-    # de UDP dos IMUs esperava ate' 5 ms (intervalo padrao) por cada troca de
-    # GIL e nao dava conta de 2 x 68 pacotes/s (fumaca: 40-50% perdidos e
-    # atraso de segundos). Trocas mais frequentes resolvem a fila.
-    sys.setswitchinterval(0.0005)
-
     for _stream in (sys.stdout, sys.stderr):
         if hasattr(_stream, "reconfigure"):
             try:
@@ -7639,6 +7767,12 @@ def main():
                 pass
 
     args = parse_args()
+    # GIL (02/12/2026): o setswitchinterval(0.0005) fixo (01/12, para a fila
+    # UDP dos IMUs) fazia as threads disputarem o GIL e a aquisicao de EEG nao
+    # chegava a 500 Hz. Com o laco dos hotkeys corrigido, o padrao do Python
+    # entrega 500 Hz e os 2 x 68 pacotes/s dos IMUs sem lacuna (teste local).
+    if args.switchinterval > 0:
+        sys.setswitchinterval(args.switchinterval)
     # Autoteste das somas do protocolo (25x4=100/sessao; 2 sessoes=200).
     validar_planejamento()
     if args.sem_video:
@@ -7842,17 +7976,20 @@ def main():
                  if raw is not None else
                  "modo legado: tracking online com MediaPipe nas auxiliares"),
     }
+    monitor_taxa = taxa_eeg.EegRateMonitor(
+        args.fs, sidecar_path=taxa_eeg.caminho_sidecar(csv_name))
     muxer = RecordingMuxer(marker_queue, state, hold_s=args.hold_sec,
                            fs=args.fs, events_path=events_name,
                            write_motion=MOTION_IN_EEG_CSV,
-                           meta=session_meta)
+                           meta=session_meta, rate_monitor=monitor_taxa)
     writer = RecordingCsvWriter(file_name=csv_name)
     # O escopo mostra a EEG FILTRADA (monitoramento) com as linhas de evento;
     # o CSV guarda o sinal cru. O MarkerFanout copia o codigo vigente do muxer.
     fanout = MarkerFanout(muxer)
     marker_channel = args.channel_count  # 0-based: EEG + Marker (fanout)
     # ---- vigilancia da aquisicao (#15) e painel de impedancias (#23/#24) ----
-    watchdog = LinkWatchdog(muxer, state, marker_queue)
+    watchdog = LinkWatchdog(muxer, state, marker_queue,
+                            rate_monitor=monitor_taxa)
     state.set_mi_auto(bool(args.mi_auto_onset))
     impedance_device = resolve_device(source)
     impedance_monitor = None
@@ -8055,6 +8192,7 @@ def main():
     vigia_hotkeys.start()
     tracking.start()
     window.show()
+    window.monitorar_alarmes(state)
     if panel is not None:
         panel.show()
     # IMPEDANCIA ANTES do pipeline.start(): o get_impedance do g.Nautilus so'
@@ -8142,6 +8280,7 @@ def main():
         # em disco (antes o resumo anunciava o nome PEDIDO, inexistente).
         events_name = _align_event_json(writer, events_name, csv_name)
         actual_csv = _caminho_real_csv(writer)
+        taxa = monitor_taxa.resumo()
         body_info = ""
         if body_recorder is not None:
             body_info = (f"  Corpo      -> {os.path.abspath(body_recorder.path)} "
@@ -8156,6 +8295,9 @@ def main():
               f"({tracking.clips_saved} clipes, "
               f"{tracking.clips_bytes / (1024.0 * 1024.0):.1f} MB)\n"
               f"  Vigia EEG  -> {watchdog.perdas} queda(s) de link detectada(s)\n"
+              f"  TAXA EEG   -> {taxa['veredito']}: "
+              f"{taxa['fs_efetivo_medio']} Hz de {taxa['fs_nominal']:g}, "
+              f"atraso {taxa['atraso_final_s']:+.1f} s\n"
               f"  IMUs       -> {imu.resumo()} | quedas "
               f"{imu_watchdog.resumo()['quedas']}\n"
               f"  Videos raw -> {raw.pasta if raw is not None else '(nao)'}")
@@ -8272,10 +8414,21 @@ def _align_event_json(writer, events_name, csv_name):
     if os.path.exists(events_name) and new_json != events_name:
         os.replace(events_name, new_json)
         events_name = new_json
+    # O sidecar de tempo tambem acompanha o nome real do CSV.
+    sidecar = taxa_eeg.caminho_sidecar(csv_name)
+    novo_sidecar = taxa_eeg.caminho_sidecar(actual_csv)
+    if os.path.exists(sidecar) and novo_sidecar != sidecar:
+        try:
+            os.replace(sidecar, novo_sidecar)
+        except OSError:
+            novo_sidecar = sidecar
     try:
         with open(events_name, "r+", encoding="utf-8") as handle:
             payload = json.load(handle)
             payload["arquivo_csv"] = os.path.basename(actual_csv)
+            if (isinstance(payload.get("taxa_efetiva"), dict)
+                    and os.path.exists(novo_sidecar)):
+                payload["taxa_efetiva"]["sidecar_tempo"] = novo_sidecar
             # Os metadados guardam os caminhos PEDIDOS (montados antes de o
             # g.Pype escolher o nome real): sem esta correcao o JSON apontava
             # para um CSV e para um JSON inexistentes. `arquivos.eeg_csv` e'
