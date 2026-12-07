@@ -6,6 +6,7 @@ Decisões anteriores a 01/12/2026 foram reconstruídas do histórico e dos docs.
 
 | Data | Decisão | Motivo | Origem |
 |---|---|---|---|
+| 07/12/2026 | Correções do paradigma de 01–02/12 (`claude/melhorias-piloto-0212`) juntadas na `main`; `claude/pose-offline-0212` fica fora por enquanto | usuário aprovou a junção depois de ver o paradigma rodando | Güths; Claude (merge sem conflitos) |
 | 02/12/2026 | **Pedido do usuário · FEITO** · Bipe agudo (880 Hz, o mesmo do início da MI) também no INÍCIO da ME, junto com o cue; `--sem-bipe-inicio-me` desliga | participante ouve o início da execução sem depender só da tela; ME e MI ficam com o mesmo estímulo auditivo no onset | HISTORICO item 243 |
 | 02/12/2026 | **Pedido do usuário · FEITO** · Pausa do experimentador (P / Num0 / botão): a trial em curso é interrompida (796 `motivo=pausa`) e **repetida** depois; na pausa pós-MI não descarta nada; marcadores 786/787. Teclado numérico separado: Num1 = ESPAÇO, Num2 = C (ESC só no teclado principal). Palmas com tela de aviso (ESPAÇO) e contagem 3-2-1 antes de cada BIPE. Instruções com diagrama do trial, vídeo opcional e MI focada no **hold final** | notas do piloto de 02/12 | Güths (piloto), Claude; `claude/melhorias-piloto-0212` |
 | 02/12/2026 | **PROPOSTA** · Montagem 32 canais = 19 do 10-20 + FC3, FC1, FCz, FC2, FC4, C5, C1, C2, C6, CP3, CP1, CP2, CP4 (mínima: AF3/AF4/PO3/PO4 → FC3/FC4/CP3/CP4) | faixa da mão sub-representada na touca atual; Dreyer 2023 concentra tudo no centro | Claude, `docs/literature/MONTAGEM_32_ELETRODOS.md` |

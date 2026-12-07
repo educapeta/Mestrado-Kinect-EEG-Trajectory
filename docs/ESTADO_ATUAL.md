@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-**Última atualização:** 01/12/2026 [Claude + DeepSeek] (aquisição raw)
+**Última atualização:** 07/12/2026 [Claude] (correções do paradigma juntadas na main)
 **Regra:** uma página. Quem terminar uma tarefa atualiza este arquivo
 (ver `AGENTS.md`). Detalhes ficam nos relatórios e no histórico.
 
@@ -10,9 +10,8 @@
 |---|---|---|---|
 | Organizar biblioteca Citavi → `docs/literature/` | Claude | — | 01/12/2026 |
 | Teste de aquisição do protocolo 4x4x4x2 (vídeo + ATHENA + palma) | DeepSeek/usuário | main | 01/12/2026 |
-| Correções do paradigma pós-teste (bipes de fim, contagem de retomada, baseline OA→OF, impedância com nomes) — **aplicado, falta validar na bancada** | Claude | `claude/correcoes-paradigma-0112` | 01/12/2026 |
-| Aquisição raw 30 fps + IMU 2 portas + QC de calibração — usado no piloto de 02/12 (vídeo OK; IMU sem dados por hotspot desligado) | Claude | `claude/aquisicao-raw-0112` | 01/12/2026 |
-| Melhorias pós-piloto: pausa do experimentador (P/Num0), palmas com aviso, instrução visual, MI no hold final, IMU na tela de preparação — **falta validar na bancada** (inclui o branch acima) | Claude | `claude/melhorias-piloto-0212` | 02/12/2026 |
+| Aquisição raw 30 fps + IMU 2 portas + QC de calibração — usado no piloto de 02/12 (vídeo OK; IMU sem dados por hotspot desligado) | Claude | `main` (07/12, via `claude/melhorias-piloto-0212`) | 01/12/2026 |
+| Melhorias pós-piloto: pausa do experimentador (P/Num0), palmas com aviso, instrução visual, MI no hold final, IMU na tela de preparação — **na main desde 07/12 com as correções de 01/12 (bipes, contagem de retomada, baseline OA→OF, impedância com o mapa da touca, bipe no início da ME); falta validar na bancada** | Claude | `main` (merge 07/12) | 02/12/2026 |
 
 ## Resumo em uma frase
 
