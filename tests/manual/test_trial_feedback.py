@@ -81,7 +81,10 @@ gigante = ("palavrapalavrapalavra " * 60 + "\n") * 30
 assert p._ajusta_tamanho_fonte(gigante, CAIXA[0], CAIXA[1],
                                INICIAL, PISO, medida_falsa) == PISO
 # os4 slides REAIS cabem na janela 900x900 acima do piso
-for indice, slide in enumerate(p.slides_instrucao()):
+# 02/12/2026: o desenho do trial virou IMAGEM ({"tipo": "diagrama"});
+# so' as telas de TEXTO passam pelo ajuste de fonte.
+for indice, slide in enumerate(s for s in p.slides_instrucao()
+                                if isinstance(s, str)):
     tamanho = p._ajusta_tamanho_fonte(slide, CAIXA[0], CAIXA[1],
                                       INICIAL, PISO, medida_falsa)
     larg, alt = medida_falsa(slide, tamanho)

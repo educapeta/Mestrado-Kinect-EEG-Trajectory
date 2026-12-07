@@ -11138,3 +11138,218 @@ ITEM 235 (01/12/2026) [DeepSeek] - SESSAO TESTE 3 ELETRODOS: CAMERAS/ENQUADRAMEN
   excluir/flagrar trials com par<50 para treino de pose; logar n_det_aux,
   rejeicoes ATHENA e reprojecao na proxima sessao.
 - Relatorio: docs/validation/SESSAO_TESTE_3ELETRODOS_20261201.md.
+
+================================================================================
+ITEM 236 (01/12/2026) [Claude] - Correções do paradigma após teste de bancada com 3 eletrodos
+================================================================================
+Branch: claude/correcoes-paradigma-0112. Arquivo central:
+src/mestradopy/core/eeg_motor_paradigm.py.
+
+(a) CONTADOR "0/100 ... 8/100" E VOLTA A ZERO
+PROBLEMA: na bancada o painel contou 0/100 -> 8/100 e depois "reiniciou"; a
+  impressao era de que a sessao real tinha andado 8 trials e voltado a zero.
+  Depois da pratica o painel ficava parado em "trial 8/100" durante o baseline.
+EVIDENCIA: gravacao_MEMI_S01_s1_20261201_151734_..._eventos.json tem 8 trials
+  com pratica=1 (8x codigo 789, 2 por condicao 811-814): os 8 primeiros eram a
+  PRATICA, contada contra o total da sessao.
+CAUSA RAIZ: `_end_practice` nao zerava `_trial_index` nem o painel.
+SOLUCAO: `_end_practice` zera `_trial_index` e chama
+  `show_trial_progress(0, len(trials))` antes do baseline.
+
+(b) IMPEDANCIA SEM VALOR E SEM NOME DE ELETRODO
+PROBLEMA: painel de impedancia todo em "---"; Cz/C3/C4 nao apareciam.
+EVIDENCIA: relato da bancada (3 eletrodos); o g.Nautilus devolve -10 (nao
+  medido) nas primeiras leituras de get_impedance.
+CAUSA RAIZ: o ImpedanceMonitor fazia UMA leitura so' (medida unica, antes do
+  stream) e aceitava o -10; a tabela so' mostrava Ch01..Ch32, sem nome 10-20.
+SOLUCAO: leitura em loop ate' chegar valor valido (IMPEDANCE_READ_SEC = 6 s,
+  como o relatorio --impedancia ja' fazia); rotulos NAUTILUS32_LABELS
+  (C3=Ch15, Cz=Ch16, C4=Ch17 -- CONFERIR com a montagem do g.Nautilus);
+  --canais-ativos (nomes ou numeros) faz so' os eletrodos montados entrarem no
+  veredito "TODOS OK"; --rotulos-canais sobrescreve os nomes. O painel avisa
+  que a medida e' feita ao abrir o programa, com o stream parado.
+
+(c) BASELINE
+PROBLEMA: ordem OF -> OA e 1 min de repouso ativo de pouco valor.
+EVIDENCIA/REFERENCIA: BCI Competition IV 2a/2b (2 min OA + 1 min OF, nessa
+  ordem) e Dreyer 2023 (3 + 3 min OA -> OF).
+SOLUCAO (decisao do usuario, linha em docs/DECISOES.md): OA -> OF, 2 + 2 min;
+  BASELINE_REST_SEC = 0 (repouso ativo so' com --repouso-ativo > 0). Tela de
+  instrucao e docstring atualizadas.
+
+(d) BIPES DE FIM
+PROBLEMA: o participante nao tinha aviso sonoro do fim do hold da ME nem do
+  fim da imaginacao da MI.
+SOLUCAO: bipe grave 660 Hz/200 ms (FIM_FASE_BEEP_HZ, o mesmo do fim de etapa
+  do baseline) em `_end_me` e `_end_mi`; --sem-bipe-fim desliga.
+
+(e) CONTAGEM DE RETOMADA
+PROBLEMA: depois do ESPACO que encerra a pausa entre blocos, e depois de
+  cancelar um trial (C), o cue seguinte vinha sem dar tempo de voltar a
+  postura neutra.
+SOLUCAO: `_contagem_retomada` (5-4-3-2-1, --contagem-retomada, 0 desliga) nos
+  dois casos; durante a contagem `_retomando` = True e o C e' ignorado (nao
+  cancela de novo).
+
+(f) BUG DO C NA PRATICA
+PROBLEMA/CAUSA RAIZ: `cancel_trial` usava sempre a lista da SESSAO
+  (cfg["trials"]): na pratica o C registrava a condicao errada, podia chamar
+  `_finish` ou abrir pausa de bloco.
+SOLUCAO: usa `_active_trials` quando existe; na pratica o ultimo C chama
+  `_end_practice` e nao ha' pausa de bloco.
+
+TESTES (.venv 3.11.9, PYTHONPATH do AGENTS.md):
+- py_compile do paradigma: OK.
+- test_baseline_instrucoes: BASELINE_INSTRUCOES_OK. Falhava ANTES da mudanca
+  (pre-existente): a fase de palmas (ITEM das palmas) toca bipes de 880 Hz
+  depois da ultima etapa; o teste agora desliga sync_palma (palmas tem teste
+  proprio).
+- test_paradigm_abort: PARADIGM_ABORT_OK 8/8. Antes falhava por
+  `show_trial_progress(pratica=)` na janela falsa. Ajustes: anti-repeticao de
+  0,35 s entre dois C seguidos (limpa `_ultima_acao`), skip() que aplica o
+  ESPACO na hora, contagem_retomada=0 no teste de hotkeys, open(p.__file__)
+  em vez de caminho relativo e default de show_window lido pelo nome
+  (pre-existentes).
+- test_paradigm_protocol: PARADIGM_OK 11/11.
+- test_pausa_confirmacao: PAUSA_CONFIRMACAO_OK. Ajustes: sem tick extra apos
+  o skip() (que ja' confirma) e open(p.__file__) (pre-existente).
+- test_parada_threads: PARADA_THREADS_OK 5/5.
+- test_paradigm_melhorias: FALHA PRE-EXISTENTE (igual antes da mudanca):
+  "pratica nao cobre as 6" -- o teste ainda espera 6 condicoes; o protocolo
+  atual tem 4. Nao corrigido aqui.
+- Fumaca --source generator NAO rodada: mesmo com --sem-preparacao e
+  --sem-instrucoes o baseline espera ESPACO e a pausa entre blocos exige ESPACO
+  de confirmacao (precisa de tela/interacao).
+PENDENTE: conferir na touca a ordem NAUTILUS32_LABELS; fumaca interativa com
+  --canais-ativos C3,Cz,C4; atualizar test_paradigm_melhorias para 4 condicoes.
+
+================================================================================
+ITEM 237 (01/12/2026) [Claude] - AVALIACAO INDEPENDENTE DA SESSAO 151734 (CAMERAS, CALIBRACAO, IMU)
+================================================================================
+PROBLEMA: rever as conclusoes do ITEM 235 (ground truth a 6,2 Hz; par aux0/aux1
+  45%; "problema de enquadramento, nao de calibracao"; IMU na palma).
+EVIDENCIA:
+- Taxa: video, KT, esqueleto do Kinect e IMU mudam todos a ~6,1-6,2 Hz; o CSV
+  a 30 Hz repete 80% das linhas. Benchmark offline das etapas pesadas: 83 ms
+  (12 Hz); gravar os 3 videos custa ~19 ms. Fumaca so com Kinect: 15 Hz.
+- MediaPipe offline nos 13.801 quadros de aux0/aux1: mao do cue visivel nas 2
+  em 74,9% da ME (par online 43,8%); perto da borda <1%; igual em trials ruins
+  e bons (70% vs 74%). Rotulo L/R do MediaPipe coerente so 57-60%.
+- Par offline com a calibracao salva (19/11): reprojecao mediana 23,7 px na
+  melhor combinacao de maos (gate 20 px; 30/11 = ~2 px); 45% dos quadros <=20
+  px; mao esquerda 3% offline vs 40% online; palma triangulada 3,6/7,0/4,9 cm
+  (real ~9/8/7,5). Convencao de espelho conferida (a gravada e' a melhor).
+- IMU: sessao rodou sem --imu-portas 4210,4211 -> esquerdo nunca lido; direito
+  valido 14-478 s (parou 9 s apos a origem) -> 0/100 trials com IMU. Yaw
+  +4,5 graus/min com a mao parada. IMU_L_valid=1 em 19% das linhas sem dado.
+CAUSA RAIZ: (1) laco de tracking serial acoplando captura e processamento;
+  (2) calibracao estereo que nao confere com a geometria do dia + identidade da
+  mao pelo rotulo do MediaPipe; (3) comando sem a porta do IMU esquerdo e queda
+  do ESP32/Wi-Fi.
+SOLUCAO/PENDENTE: sessao vale como teste tecnico, nao como ground truth de pose
+  nem de IMU. Proxima: recalibrar (inclusive aux0<->aux1 direto) com QC em maos,
+  usar RGB do Kinect como 3a vista (+4a camera opcional), captura 30 fps
+  desacoplada e pose offline, IMUs nas duas portas com alarme de pacote.
+- Relatorio: docs/validation/AVALIACAO_INDEPENDENTE_SESSAO_151734_20261201.md;
+  scripts em scripts/analise_sessao_0112/.
+
+================================================================================
+ITEM 238 (01/12/2026) [Claude] - AQUISICAO RAW 30 FPS + IMU NAS DUAS PORTAS + QC DE CALIBRACAO
+================================================================================
+Branch: claude/aquisicao-raw-0112 (de claude/correcoes-paradigma-0112 + merge
+de claude/avaliacao-sessao-0112). Relatorio:
+docs/validation/AQUISICAO_RAW_20261201.md. Objetivo: piloto tecnico de 02/12.
+
+(a) IMU
+PROBLEMA: sessao 151734 sem IMU em 100% dos trials (esquerdo nao lido, direito
+  caiu aos 478 s) sem nenhum aviso; pico da palma +610/+719 ms.
+EVIDENCIA: reset pela serial (COM4): MPU 0x68 e 0x69 respondem (um ESP32 so',
+  firmware esp32_duas_imus). Teste parado 600 s: 68 Hz/lado, maior lacuna
+  0,62 s, yaw -0,09 (dir.) e +0,36 (esq.) graus/min, roll/pitch ~0 ->
+  APROVADO. Fumaca do paradigma: so' 45/37 Hz e fila de segundos no log nativo.
+CAUSA RAIZ: (1) default --imu-portas 4210; (2) thread UDP sem GIL no processo
+  do paradigma (switch interval 5 ms) -> perda e atraso de pacotes.
+SOLUCAO: --imu-portas 4210,4211 por padrao; log de TODAS as amostras
+  (<csv>_imu_R/_L.csv: pc_monotonic_s + 10 campos do ESP32); ImuWatchdog
+  (>1 s sem pacote -> console + marcadores 897/896); <csv>_aquisicao.json;
+  sys.setswitchinterval(0.0005) + SO_RCVBUF 4 MB -> 67,7 Hz/lado, atraso p95
+  16-19 ms. Origem nao depende mais do IMU.
+
+(b) VIDEO RAW
+PROBLEMA: 6,2 Hz em tudo (laco serial captura+MediaPipe+gravacao).
+SOLUCAO: core/aquisicao_raw.py (leitor + escritor por vista, fila de 3 s,
+  timestamps monotonic por quadro escritos durante a gravacao, meta.json
+  pose_offline=true) e --aquisicao-raw no paradigma. No MESMO processo o GIL
+  derrubou o Kinect RGB para 13 fps e a aux1 para 24-27 fps -> gravador em
+  SUBPROCESSO (ProcessoRaw; Kinect v2 aceita 2 processos, QPC comum). Fumaca
+  do paradigma: aux0 29,89 / aux1 29,99 / Kinect 29,52 fps, 0 descartados,
+  fechamento limpo no Ctrl+Break. Hibrido minimo: tracking so' do Kinect a
+  15 Hz (origem 500/501, onset 795); nada de MediaPipe/ATHENA nas auxiliares.
+  Origem online = mediana + origem_qc (fracao valida, p95, fontes); a
+  definitiva sai do video offline (janela 500-501).
+
+(c) QC DE CALIBRACAO
+FEITO: tools/qc_calibracao_estereo.py (todas as combinacoes de maos, DLT,
+  reprojecao por par e 3 vistas, palma). Sessao 151734: par 10,6 px, 1,6%
+  <=4 px -> REPROVADO. Bancada agora com a calibracao de 19/11: par 1,37 px,
+  94% <=4 px, palma 0-5 8,0 cm -> APROVADO (a geometria atual voltou a bater;
+  recalibrar amanha mesmo assim). tools/teste_aquisicao_raw.py = checagem/
+  aceite das 3 vistas. Relatorio SESSAO_TESTE_3ELETRODOS corrigido.
+
+TESTES: test_aquisicao_raw 6/6; paradigm_protocol 11/11; parada_threads 5/5;
+  pausa_confirmacao, baseline_instrucoes, paradigm_lado_cue 7/7,
+  motion_recorder 4/4, imu_bank 5/5, imu_gravacao_dual 5/5,
+  paradigm_abort 8/8 OK. test_paradigm_aux_pair e test_imu_reset falham
+  IGUAL no commit base (pre-existentes).
+PENDENTE: pipeline offline completo (Kinect como 3a vista no
+  handmvnet_video_process, mao por geometria, origem offline), teste de
+  cobertura do workspace, validacao com pessoa no piloto.
+
+================================================================================
+ITEM 239 (02/12/2026) [Claude] - MELHORIAS POS-PILOTO: PAUSA, PALMAS, INSTRUCAO VISUAL, IMU NA PREPARACAO
+================================================================================
+Branch: claude/melhorias-piloto-0212 (de claude/aquisicao-raw-0112).
+PILOTO (PILOTO01, 02/12): QC da calibracao aprovado (par 0,85 px); 3 vistas
+  a 29,9/30,0/30,0 fps por 39 min, 0 descartados. IMUs: 0 pacotes na sessao
+  inteira (_aquisicao.json: quedas 1/1 logo no inicio) -> o servico icssvc
+  (Ponto de Acesso Movel) estava parado; o ESP32 so' conecta nele. O alarme
+  existia mas so' no console.
+FEITO (notas do usuario apos o piloto):
+- Pausa do experimentador: P / Num0 / botao. Em trial -> 796 motivo=pausa e
+  a trial e' REPETIDA apos ESPACO + contagem; no pos-MI -> pausa antes da
+  proxima sem descarte; 786/787. Teclado numerico: Num1=ESPACO, Num2=C.
+- Palmas: antes 2 s entre palmas logo apos olhos fechados (2 primeiras
+  perdidas). Agora tela de instrucao + ESPACO e contagem 3-2-1 antes de cada
+  BIPE.
+- Instrucao: diagrama do trial desenhado (desenhar_diagrama_trial), video
+  opcional --video-instrucao (tools/recorta_video_instrucao.py), slide da MI
+  com o HOLD FINAL (imagem e sensacao, sem soltar/voltar).
+- Tela de preparacao mostra IMU direita/esquerda e avisa hotspot desligado.
+- Literatura: docs/literature/MONTAGEM_32_ELETRODOS.md (proposta 19+13).
+TESTES: test_pausa_experimentador 7/7; protocol, parada_threads,
+  pausa_confirmacao, baseline_instrucoes, lado_cue, abort, aquisicao_raw,
+  trial_feedback OK. cue_estimulos, video_priming e paradigm_melhorias
+  falham IGUAL no commit base (pre-existentes).
+PENDENTE: validar na bancada (pausa, palmas, slides); decidir olhar na MI
+  (tela x objeto), montagem e GND/gel; usar ou nao o video do piloto como
+  demonstracao (mostra pessoas).
+
+================================================================================
+ITEM 243 (02/12/2026) [Claude] - BIPE NO INICIO DA EXECUCAO MOTORA
+================================================================================
+Branch: claude/melhorias-piloto-0212. (Numero 243 porque o branch
+claude/pose-offline-0212 ja' usa os itens 240-242.)
+PROBLEMA: o usuario, vendo o paradigma rodar (gerador, 02/12), pediu um bipe
+  tambem no INICIO da execucao motora. Havia bipe agudo so' no onset da MI e
+  bipe grave no fim da ME e no fim da MI.
+EVIDENCIA: _start_cue_me so' mostrava o cue e emitia os marcadores da mao/ME/
+  condicao; nenhum _beep_async no onset da ME.
+SOLUCAO: _start_cue_me toca _beep_async(MI_BEEP_FREQ, MI_BEEP_MS) (880 Hz,
+  250 ms) no mesmo passo do marcador da mao (CODE_HAND), com o cue. Controlado
+  por cfg["bipe_inicio_me"] (padrao True); --sem-bipe-inicio-me desliga.
+  Efeito colateral desejado: ME e MI passam a ter o mesmo estimulo auditivo no
+  onset (o potencial auditivo evocado aparece nas duas condicoes).
+  Docstring do modulo, runbook e DECISOES atualizados.
+PALMAS: neste branch a fase das 3 palmas (CODE_SYNC_CLAP 785) vem depois do
+  baseline e antes da calibracao de origem, abre com uma tela de instrucao
+  que espera ESPACO e so' some com --sem-sync-palma. Nao foi alterada.

@@ -51,6 +51,13 @@ VK_ESCAPE = 0x1B
 VK_SPACE = 0x20
 VK_Q = 0x51
 VK_C = 0x43
+VK_P = 0x50
+# Teclado NUMERICO (NumLock LIGADO): codigos proprios, diferentes dos digitos
+# da linha de cima -- um teclado numerico USB separado vira o 'controle' do
+# experimentador sem disputar teclas com o teclado principal (02/12/2026).
+VK_NUMPAD0 = 0x60
+VK_NUMPAD1 = 0x61
+VK_NUMPAD2 = 0x62
 
 #: Valor de retorno do `GetAsyncKeyState` que indica "pressionada AGORA"
 #: (bit alto). O bit baixo ("pressionada desde a ultima chamada") e' ignorado:

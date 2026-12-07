@@ -90,7 +90,7 @@ class _JanelaFake:
     def show_video_aviso(self, texto):
         self.chamadas.append(("aviso", texto))
 
-    def show_trial_progress(self, feito, total):
+    def show_trial_progress(self, feito, total, pratica=False):
         self.progresso.append((feito, total))
 
     @property
@@ -215,10 +215,22 @@ try:
     # =====================================================================
     # 3) ESPACO CONFIRMA E INICIA O BLOCO (tempos reais no 793)
     # =====================================================================
+    # `skip()` aplica o ESPACO na hora (chama `_pause_tick`): a confirmacao
+    # ja' acontece aqui e agenda a contagem de retomada; NAO rodar tick extra.
     assert controlador.skip() is None                    # ESPACO do painel
-    assert controlador.roda_tick(0.0) is True
     assert controlador._pause_esperando is False
     assert controlador._pause_on_end is None
+    # (01/12/2026) depois do ESPACO de confirmacao vem a contagem 5-4-3-2-1
+    # (volta a postura neutra) e SO' DEPOIS o bloco comeca.
+    assert p.CODE_PAUSE_END in controlador.codigos()
+    assert p.CODE_BLOCK_START not in controlador.codigos(), \
+        "o bloco comecou sem a contagem de retomada"
+    assert controlador._retomando is True
+    assert "POSICAO NEUTRA" in janela.ultima.upper(), janela.ultima
+    assert controlador._delay_ms == 1500 + p.RETOMADA_CONTAGEM_SEC * 1000, \
+        controlador._delay_ms
+    assert controlador.roda_tick(0.0) is True     # fim da contagem
+    assert controlador._retomando is False
     codigos = controlador.codigos()
     assert p.CODE_PAUSE_END in codigos, codigos
     assert codigos.index(p.CODE_PAUSE_END) < codigos.index(p.CODE_BLOCK_START)
@@ -257,6 +269,7 @@ try:
     controlador.skip()
     controlador.roda_tick(0.0)
     assert p.CODE_PAUSE_END in controlador.codigos()
+    controlador.roda_tick(0.0)                   # fim da contagem 5-4-3-2-1
     assert controlador._trial_index == 2, controlador._trial_index
     fim = controlador.evento(p.CODE_PAUSE_END)
     assert fim.get("contagem_encerrada_por") == "espaco", fim
@@ -283,6 +296,7 @@ try:
     assert p.CODE_BLOCK_START not in controlador.codigos()
     controlador.skip()                           # ESPACO novo, sim
     controlador.roda_tick(0.0)
+    controlador.roda_tick(0.0)                   # fim da contagem 5-4-3-2-1
     assert controlador._trial_index == 2, controlador._trial_index
 
     # =====================================================================
@@ -297,6 +311,7 @@ try:
     RELOGIO.avanca(p.PAUSE_CONFIRM_DWELL_SEC + 0.1)   # tempo de VER a tela
     controlador.skip()
     controlador.roda_tick(0.0)
+    controlador.roda_tick(0.0)                   # fim da contagem 5-4-3-2-1
     assert controlador._trial_index == 2, controlador._trial_index
 
     # =====================================================================
@@ -316,6 +331,7 @@ try:
     RELOGIO.avanca(1.0)
     controlador.skip()
     controlador.roda_tick(0.0)
+    controlador.roda_tick(0.0)                   # fim da contagem 5-4-3-2-1
     assert controlador._trial_index == 2, controlador._trial_index
 
     # =====================================================================
@@ -356,7 +372,7 @@ try:
         p._ParadigmController._start_pause_phase))
     assert "confirmar" in assinatura, assinatura
     # o cabecalho do paradigma explica os DOIS ESPACOS da pausa de bloco
-    texto = open("eeg_motor_paradigm.py", encoding="utf-8").read()
+    texto = open(p.__file__, encoding="utf-8").read()
     assert "DOIS ESPACOS" in texto.upper(), "cabecalho sem a regra da pausa"
     # segurar a tecla nao pode confirmar sozinho (auto-repeat do Qt)
     assert "setAutoRepeat(False)" in texto, "atalho do Qt com auto-repeat"

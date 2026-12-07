@@ -7,6 +7,13 @@
 **Objetivo:** testar o pipeline completo e avaliar câmeras auxiliares, enquadramento,
 obstrução por objetos e perda de landmarks.
 
+> **Correção (01/12/2026, Claude):** a interpretação original deste relatório
+> (enquadramento como causa principal) foi revista. A causa dominante da perda
+> do par é a **calibração estéreo inválida** para a geometria do dia e a troca
+> de identidade da mão pelo rótulo do MediaPipe. Ver
+> `AVALIACAO_INDEPENDENTE_SESSAO_151734_20261201.md` e
+> `AQUISICAO_RAW_20261201.md`. As tabelas medidas abaixo continuam valendo.
+
 ## Arquivos
 
 | Item | Arquivo |
@@ -85,33 +92,40 @@ A inspeção dos frames mostra:
   a separação exata entre oclusão pelo objeto e enquadramento precisa de nova
   coleta com as câmeras ajustadas.
 
-## Interpretação
+## Interpretação (corrigida em 01/12/2026)
 
-O sistema funciona quando a mão está bem enquadrada: há trials com par 100% e
-`PALM_valid` 100%. O problema é de **cobertura/enquadramento e oclusão**, não de
-calibração básica: as duas auxiliares gravaram sincronizadas e o par foi
-calculado em 100% dos frames quando as detecções existiam.
+A leitura original ("problema de cobertura/enquadramento, não de calibração")
+**não se sustenta**. A avaliação independente
+(`AVALIACAO_INDEPENDENTE_SESSAO_151734_20261201.md`) mostrou:
 
-O fallback para esqueleto do Kinect não deve ser tratado como ground truth de
-pose da mão. Ele mantém a posição aproximada, mas perde rotação/abertura e
-aumenta o `ARM_clamped`; para treino de pose, trials com par baixo devem ser
-excluídos ou receber peso/flag de qualidade.
+- MediaPipe offline nos 13.801 quadros: a mão do cue aparece nas **duas**
+  auxiliares em ~75% da ME, contra 44% de par online; mão a <10% da borda em
+  <1% dos quadros; trials ruins e bons têm visibilidade parecida (70% x 74%).
+  Os prints dos trials 24/36 não explicam a perda.
+- **Calibração estéreo inválida** para a geometria do dia: reprojeção mediana
+  do par de 23,7 px (gate 20 px; em 30/11 a mesma calibração dava ~2 px) e
+  palma triangulada com 3,6 cm de punho→indicador (real ~9 cm). O QC novo
+  (`tools/qc_calibracao_estereo.py`, primeiros 2.400 quadros) confirma:
+  par aux0+aux1 com mediana 10,6 px e só 1,6% dos quadros ≤ 4 px → REPROVADO.
+- O rótulo L/R do MediaPipe bate com o cue em só ~58–60%: a identidade da mão
+  precisa vir da geometria (punho 3D/Pose), não do rótulo.
+- 6,2 Hz: laço serial de captura + processamento, não "3 vídeos ao mesmo tempo".
+- IMU: o esquerdo nunca foi lido (comando sem `--imu-portas 4210,4211`) e o
+  direito parou aos 478 s (cabo SDA rompido): 0/100 trials com IMU.
 
-## Recomendações para a próxima aquisição
+**Status da sessão:** vale como **teste técnico** de EEG, marcadores e 3 vídeos
+sincronizados. **Não** vale como ground truth de pose nem como dado de IMU.
+`KT_*`/`PALM_*` desta sessão não devem ser usados como verdade de pose.
 
-1. **Reposicionar as auxiliares**: subir para ~30–45° acima da mesa, afastar o
-   suficiente para a mão + objeto ficarem a ≥10–15% das bordas durante todo o
-   alcance; garantir que garrafa/bola não fiquem entre a câmera e a mão.
-2. Testar os extremos A/B do workspace no preview antes de gravar; a aux1 atual
-   corta a bola no bordo inferior.
-3. **Recalibrar o stereo** e `camera_alignment` depois de mover; repetir o
-   protocolo de 0,5 m e o preflight.
-4. Adicionar ao log da próxima sessão: contagem de detecções por auxiliar,
-   rejeições do gate ATHENA e erro de reprojeção por frame. Hoje só temos
-   `KT_src`/`PALM_valid`, que mostram a perda, mas não a causa.
-5. Para o ground truth final, avaliar captura dedicada a 30 fps; os 6,2 Hz
-   atuais são suficientes para inspeção, mas ruins para movimento rápido.
-6. Sincronismo: usar o marcador 785 + frames do vídeo; o IMU precisa de
-   investigação separada antes de ser usado como referência de palma.
-7. Só considerar trials com par alto para treinar pose; registrar a flag de
-   qualidade junto com o trial.
+## Recomendações (revistas)
+
+1. **Recalibrar** (obrigatório) e validar com `tools/qc_calibracao_estereo.py`
+   antes de adquirir (reprojeção mediana ≤ 4 px em ≥ 80% dos quadros; palma
+   plausível).
+2. Aquisição **raw** (`--aquisicao-raw`): 3 vistas a ~30 fps em processo
+   próprio, pose 3D offline; RGB do Kinect como 3ª vista na triangulação.
+3. Mão identificada pela geometria (punho 3D), não pelo rótulo do MediaPipe.
+4. Reposicionar câmeras sozinho não resolve oclusão; redundância (3ª/4ª vista)
+   sim. 4ª câmera alta/frontal só depois de medir a cobertura com o Kinect RGB.
+5. IMUs nas duas portas (padrão novo), com vigia e log na taxa nativa.
+6. Sincronismo pelo marcador 785 + vídeo; IMU só depois do teste estático.
